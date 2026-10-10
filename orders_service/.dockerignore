@@ -1,0 +1,2 @@
+# The image only installs PHP extensions; the code is mounted at runtime.
+*

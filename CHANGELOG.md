@@ -2,6 +2,11 @@
 
 ## 2026-10-10
 
+### chore(orders): Scaffold service
+
+- Add a Laravel 13 application
+- Add a Dockerfile with Composer and pdo_mysql
+
 ### chore: Configure environment and Docker Compose for services
 
 - Build each service from its own directory and serve it over HTTP
