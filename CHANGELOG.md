@@ -2,6 +2,10 @@
 
 ## 2026-10-10
 
+### chore(orders): Add gitignore
+
+- Add an empty orders_service/.gitignore
+
 ### chore: Initialize repository
 
 - Add Docker Compose with the three services, their databases and RabbitMQ
