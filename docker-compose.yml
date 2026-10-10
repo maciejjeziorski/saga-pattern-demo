@@ -8,16 +8,19 @@ name: saga
 
 services:
   orders_service:
-    image: php:8.4-cli-alpine
+    build: ./orders_service
     working_dir: /var/www/html
-    # Placeholder until a framework is installed.
-    command: ["sleep", "infinity"]
+    # --no-reload passes the container's environment variables on to the app.
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
+    # Run as the host user so files written to the mounted directory stay editable.
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
     ports:
       - "127.0.0.1:8001:8000"
     volumes:
       - ./orders_service:/var/www/html
     environment:
+      HOME: /tmp
       DB_CONNECTION: mysql
       DB_HOST: orders_db
       DB_PORT: 3306
@@ -39,16 +42,18 @@ services:
         condition: service_healthy
 
   warehouse_service:
-    image: php:8.4-cli-alpine
+    build: ./warehouse_service
     working_dir: /var/www/html
-    # Placeholder until a framework is installed.
-    command: ["sleep", "infinity"]
+    command: ["php", "-S", "0.0.0.0:8000", "-t", "public"]
+    # Run as the host user so files written to the mounted directory stay editable.
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
     ports:
       - "127.0.0.1:8002:8000"
     volumes:
       - ./warehouse_service:/var/www/html
     environment:
+      HOME: /tmp
       DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@warehouse_db:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
       MESSENGER_TRANSPORT_DSN: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f/messages
     networks:
@@ -61,16 +66,19 @@ services:
         condition: service_healthy
 
   payments_service:
-    image: php:8.4-cli-alpine
+    build: ./payments_service
     working_dir: /var/www/html
-    # Placeholder until a framework is installed.
-    command: ["sleep", "infinity"]
+    # --no-reload passes the container's environment variables on to the app.
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
+    # Run as the host user so files written to the mounted directory stay editable.
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
     ports:
       - "127.0.0.1:8003:8000"
     volumes:
       - ./payments_service:/var/www/html
     environment:
+      HOME: /tmp
       DB_CONNECTION: pgsql
       DB_HOST: payments_db
       DB_PORT: 5432

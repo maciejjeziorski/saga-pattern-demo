@@ -2,6 +2,14 @@
 
 ## 2026-10-10
 
+### chore: Configure environment and Docker Compose for services
+
+- Build each service from its own directory and serve it over HTTP
+- Run the application containers as the host user
+- Add APP_UID and APP_GID to .env.example
+- Ignore .env, except the Symfony defaults in warehouse_service
+- Add the README
+
 ### chore(warehouse): Add gitignore
 
 - Add an empty warehouse_service/.gitignore

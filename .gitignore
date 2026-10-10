@@ -1,2 +1,5 @@
 /.*/
 !/.githooks/
+.env
+# Symfony commits .env (defaults only, no secrets).
+!/warehouse_service/.env
