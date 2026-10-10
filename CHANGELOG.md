@@ -2,6 +2,10 @@
 
 ## 2026-10-10
 
+### chore(payments): Add gitignore
+
+- Add an empty payments_service/.gitignore
+
 ### chore(orders): Add gitignore
 
 - Add an empty orders_service/.gitignore
