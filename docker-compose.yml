@@ -1,0 +1,185 @@
+name: saga
+
+# Local development only: the default credentials below are not for production.
+#
+# Network isolation: each application service has one private network to its
+# database and one private network to the message broker. No two application
+# services share a network, so they can only communicate through the broker.
+
+services:
+  orders_service:
+    image: php:8.4-cli-alpine
+    working_dir: /var/www/html
+    # Placeholder until a framework is installed.
+    command: ["sleep", "infinity"]
+    init: true
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - ./orders_service:/var/www/html
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: orders_db
+      DB_PORT: 3306
+      DB_DATABASE: ${ORDERS_DB_NAME:-orders}
+      DB_USERNAME: ${ORDERS_DB_USER:-orders}
+      DB_PASSWORD: ${ORDERS_DB_PASSWORD:-orders_secret}
+      RABBITMQ_HOST: message_broker
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-saga}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-saga_secret}
+      RABBITMQ_VHOST: /
+    networks:
+      - orders_internal_network
+      - orders_broker_network
+    depends_on:
+      orders_db:
+        condition: service_healthy
+      message_broker:
+        condition: service_healthy
+
+  warehouse_service:
+    image: php:8.4-cli-alpine
+    working_dir: /var/www/html
+    # Placeholder until a framework is installed.
+    command: ["sleep", "infinity"]
+    init: true
+    ports:
+      - "127.0.0.1:8002:8000"
+    volumes:
+      - ./warehouse_service:/var/www/html
+    environment:
+      DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@warehouse_db:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
+      MESSENGER_TRANSPORT_DSN: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f/messages
+    networks:
+      - warehouse_internal_network
+      - warehouse_broker_network
+    depends_on:
+      warehouse_db:
+        condition: service_healthy
+      message_broker:
+        condition: service_healthy
+
+  payments_service:
+    image: php:8.4-cli-alpine
+    working_dir: /var/www/html
+    # Placeholder until a framework is installed.
+    command: ["sleep", "infinity"]
+    init: true
+    ports:
+      - "127.0.0.1:8003:8000"
+    volumes:
+      - ./payments_service:/var/www/html
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: payments_db
+      DB_PORT: 5432
+      DB_DATABASE: ${PAYMENTS_DB_NAME:-payments}
+      DB_USERNAME: ${PAYMENTS_DB_USER:-payments}
+      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+      RABBITMQ_HOST: message_broker
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-saga}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-saga_secret}
+      RABBITMQ_VHOST: /
+    networks:
+      - payments_internal_network
+      - payments_broker_network
+    depends_on:
+      payments_db:
+        condition: service_healthy
+      message_broker:
+        condition: service_healthy
+
+  # The databases publish no host ports: a published port could be reached by
+  # other containers through the host.
+
+  orders_db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${ORDERS_DB_NAME:-orders}
+      MYSQL_USER: ${ORDERS_DB_USER:-orders}
+      MYSQL_PASSWORD: ${ORDERS_DB_PASSWORD:-orders_secret}
+      MYSQL_ROOT_PASSWORD: ${ORDERS_DB_ROOT_PASSWORD:-root_secret}
+    volumes:
+      - orders_db_data:/var/lib/mysql
+    networks:
+      - orders_internal_network
+    healthcheck:
+      # TCP, so the temporary server used during initialisation does not count.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  warehouse_db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${WAREHOUSE_DB_NAME:-warehouse}
+      POSTGRES_USER: ${WAREHOUSE_DB_USER:-warehouse}
+      POSTGRES_PASSWORD: ${WAREHOUSE_DB_PASSWORD:-warehouse_secret}
+    volumes:
+      - warehouse_db_data:/var/lib/postgresql
+    networks:
+      - warehouse_internal_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  payments_db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${PAYMENTS_DB_NAME:-payments}
+      POSTGRES_USER: ${PAYMENTS_DB_USER:-payments}
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+    volumes:
+      - payments_db_data:/var/lib/postgresql
+    networks:
+      - payments_internal_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  message_broker:
+    image: rabbitmq:4-management-alpine
+    # Fixed hostname: RabbitMQ stores its data under the node name.
+    hostname: message_broker
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-saga}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-saga_secret}
+    volumes:
+      - message_broker_data:/var/lib/rabbitmq
+    networks:
+      - orders_broker_network
+      - warehouse_broker_network
+      - payments_broker_network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+networks:
+  orders_internal_network:
+  warehouse_internal_network:
+  payments_internal_network:
+  orders_broker_network:
+  warehouse_broker_network:
+  payments_broker_network:
+
+volumes:
+  orders_db_data:
+  warehouse_db_data:
+  payments_db_data:
+  message_broker_data:

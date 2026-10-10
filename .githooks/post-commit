@@ -1,0 +1,6 @@
+#!/bin/sh
+# Adds the regenerated CHANGELOG.md to the commit just made.
+[ -n "${CHANGELOG_AMEND:-}" ] && exit 0   # the amend below triggers this hook again
+./generate-changelog.sh
+git add CHANGELOG.md
+CHANGELOG_AMEND=1 git commit --amend --no-edit --no-verify --only CHANGELOG.md

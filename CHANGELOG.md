@@ -1,0 +1,13 @@
+# Changelog
+
+## 2026-10-10
+
+### chore: Initialize repository
+
+- Add Docker Compose with the three services, their databases and RabbitMQ
+- Isolate each service on its own database and broker networks
+- Add .env.example with development credentials
+- Add .gitignore
+- Add CLAUDE.md with the commit policies
+- Add generate-changelog.sh and the generated CHANGELOG.md
+- Add a post-commit hook that keeps CHANGELOG.md up to date

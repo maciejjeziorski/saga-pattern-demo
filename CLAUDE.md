@@ -1,0 +1,14 @@
+Commit Policies:
+- Follow the Conventional Commits specification.
+- Allowed types:
+  - `feat` – new features
+  - `fix` – bug fixes
+  - `chore` – improvements, refactoring, maintenance, etc.
+- Scope rules:
+  - A single commit may touch either:
+    - changes in one service along with its related dependencies in docker-compose.yml and README.md — in this case, the scope is required and must match the service name;
+    - global/project-wide changes in docker-compose.yml and README.md — in this case, the scope must be omitted.
+  - Do not mix changes from two or more services in a single commit; split them into separate commits instead.
+  - Allowed scopes: `web`, `orders`, `warehouse`, `payments`, `monitoring`
+- Description: Briefly summarize the commit. Start with an uppercase letter and do not end with a period.
+- Optional body (always required): Must contain a bulleted list of changes.
