@@ -2,6 +2,11 @@
 
 ## 2026-10-12
 
+### chore(warehouse): Scaffold service
+
+- Add a Symfony 8.1 skeleton
+- Add a Dockerfile with Composer and pdo_pgsql
+
 ### chore(payments): Scaffold service
 
 - Add a Laravel 13 application
