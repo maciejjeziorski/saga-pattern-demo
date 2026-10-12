@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-12
+
+### chore(payments): Scaffold service
+
+- Add a Laravel 13 application
+- Add a Dockerfile with Composer and pdo_pgsql
+
 ## 2026-10-10
 
 ### chore(orders): Scaffold service
