@@ -8,18 +8,16 @@ This file is the place for key project information: how the system works, which 
 
 **Done**
 
-- `docker-compose.yml` with three application containers, three databases and RabbitMQ
-- Network isolation between services
-- `orders_service`: fresh Laravel 13 application showing the default welcome page at <http://127.0.0.1:8001>, with migrations run against MySQL
-- `payments_service`: fresh Laravel 13 application showing the default welcome page at <http://127.0.0.1:8003>, with migrations run against PostgreSQL
-- `warehouse_service`: fresh Symfony 8.1 skeleton showing the default welcome page at <http://127.0.0.1:8002>
-- `.env.example` with the development credentials
+- Order saga across the three services: HTTP endpoints, events, idempotent consumers, retries and dead-letter queues
+- Laravel 13 (`orders_service`, `payments_service`) and Symfony 8.1 (`warehouse_service`), each with its own database
+- Tests for the event handling of all three services, and for the order and payment endpoints
 
 **Not done**
 
-- `warehouse_service` has no database layer (Doctrine) or Messenger installed. `DATABASE_URL` and `MESSENGER_TRANSPORT_DSN` are set but unused.
-- No messaging code, message formats or queue definitions.
-- Network isolation is only partly tested: from `payments_service` and `warehouse_service`, the names of other services' containers and databases checked do not resolve; `orders_service` has not been checked. The path through the host (see Known limitations) is untested.
+- The messaging layer (`Messaging/`) has no automated tests; it was only checked against the running broker.
+- No authentication on any endpoint.
+- Nothing monitors the dead-letter queues, and there are no refunds.
+- The first-time setup below has not been tried on a clean clone.
 
 ## Services
 
@@ -33,7 +31,7 @@ This file is the place for key project information: how the system works, which 
 | `payments_db` | Database of `payments_service` | PostgreSQL 18 | none |
 | `message_broker` | Broker and web UI | RabbitMQ 4 | `127.0.0.1:5672`, UI at <http://127.0.0.1:15672> |
 
-The Symfony welcome page is served with HTTP status 404, as no route is defined for `/`.
+`/` on each service shows a page with its name, endpoints and events. The pages are static text: update them when the endpoints or events change. They are `resources/views/home.blade.php` in the Laravel services and `templates/home.html.twig` in `warehouse_service`.
 
 ## How it works
 
@@ -49,16 +47,106 @@ Each application service is on two networks of its own:
 
 "Internal" in a network name means private to one service. These networks do not set Docker's `internal: true` option, so outbound access is not blocked.
 
-Application containers wait for their database and the broker to be healthy before starting. Data is kept in a named volume for each database and for RabbitMQ.
+Each service runs two containers from one image: `<name>_service` serves HTTP, and `<name>_worker` runs the migrations, publishes events and consumes them. Data is kept in a named volume for each database and for RabbitMQ.
+
+## HTTP API
+
+Create an order:
+
+```bash
+curl -X POST http://127.0.0.1:8001/orders/create -H 'Content-Type: application/json' -d '{"customer_name":"Jane Doe","customer_email":"jane@example.com","products":[{"product":"mouse","count":2,"unit_price":19.99}],"delivery_price":10,"total_price":49.98}'
+```
+
+Read it, replacing `ORDER_ID`:
+
+```bash
+curl http://127.0.0.1:8001/orders/ORDER_ID
+```
+
+Pay it, using `payment.payment_url` from the response above:
+
+```bash
+curl -X POST http://127.0.0.1:8003/payments/PAYMENT_ID/pay -H 'Content-Type: application/json' -d '{"amount":49.98,"payment_method":"card"}'
+```
+
+| Endpoint | Responses |
+|---|---|
+| `POST /orders/create` | 201 with the order; 422 for invalid input, including a `total_price` that is not the sum of the lines plus delivery |
+| `GET /orders/{id}` | 200; 404 |
+| `POST /payments/{id}/pay` | 200 accepted; 402 declined (can be retried); 404; 409 not payable now; 422 wrong amount or method |
+
+Payment methods: `card`, `blik`, `bank_transfer`. Order statuses: `CREATED`, `PENDING`, `PAID`, `FAILED`.
+
+The warehouse starts with example stock: 10 `laptop`, 20 `monitor`, 50 `keyboard`, 100 `mouse`. Any other product fails the reservation. Orders above `PAYMENT_MAX_AMOUNT` fail the payment.
+
+## Events
+
+Every message is JSON with this envelope:
+
+```json
+{
+  "event_id": "uuid",
+  "event_type": "OrderCreated",
+  "version": 1,
+  "order_id": "uuid",
+  "timestamp": "2026-11-27T12:00:00.000000Z",
+  "producer": "orders_service",
+  "data": {}
+}
+```
+
+| Event | From | Consumed by | `data` |
+|---|---|---|---|
+| `OrderCreated` | orders | warehouse, payments | `customer_name`, `customer_email`, `products`, `delivery_price`, `total_price` |
+| `OrderPending` | orders | payments | `payment_id` |
+| `OrderFailed` | orders | warehouse, payments | `reason` |
+| `ProductsReservationConfirmed` | warehouse | orders | `products` (quantity by name) |
+| `ProductsReservationFailed` | warehouse | orders | `reason` |
+| `ProductsReservationCanceled` | warehouse | orders (logged) | `products` |
+| `ProductsReservationShipped` | warehouse | orders (logged) | `products` |
+| `PaymentCreated` | payments | orders | `payment_id`, `amount`, `payment_url` |
+| `PaymentFailed` | payments | orders | `reason` |
+| `PaymentCanceled` | payments | orders (logged) | `payment_id` |
+| `PaymentAccepted` | payments | orders, warehouse | `payment_id`, `amount`, `payment_method`, `attempted_at` |
+| `PaymentRejected` | payments | orders | as above, plus `failure_reason` |
+
+### Flow
+
+1. `orders_service` stores the order as `CREATED` and emits `OrderCreated`.
+2. The warehouse reserves stock and payments creates a payment, independently.
+3. With both confirmations, in either order, the order becomes `PENDING` and `OrderPending` makes the payment payable. With either failure it becomes `FAILED`, and `OrderFailed` releases the reservation and cancels the payment.
+4. `PaymentAccepted` makes the order `PAID` and the reservation shipped. `PaymentRejected` leaves it `PENDING`.
+
+### Delivery
+
+- Topic exchange `saga.events`; the routing key is the event type. Each service has `<service>.events`, `.events.retry` and `.events.dead` queues.
+- Delivery is at least once. Handlers record `event_id` in `processed_events` in the same transaction as their changes.
+- Events are written to `outbox_messages` with the state change and published by the worker with broker confirms, so HTTP requests succeed while the broker is down.
+- A failed event is tried 5 times, 3 seconds apart, then dead-lettered. An `OrderCreated` that cannot be processed also produces the matching `...Failed` event.
+
+Follow the flow in the logs:
+
+```bash
+docker compose logs -f orders_worker warehouse_worker payments_worker
+```
+
+## Code layout
+
+| Part | `orders_service`, `payments_service` | `warehouse_service` |
+|---|---|---|
+| Messaging (identical in all three) | `app/Messaging/` | `src/Messaging/` |
+| Event handling | `app/Services/SagaEventHandler.php` | `src/Reservation/SagaEventHandler.php` |
+| Database adapters | `app/Infrastructure/` | `src/Infrastructure/` |
+| HTTP | `routes/api.php`, `app/Http/` | `src/Controller/` (home page only) |
 
 ## Running it
 
-### First-time setup of the Laravel services
+### First-time setup
 
-Dependencies and `.env` are not in Git, so after cloning run these once for `orders_service`, then again with `payments_service` in its place:
+Dependencies and the Laravel `.env` files are not in Git. After cloning:
 
 ```bash
-docker compose build orders_service
+docker compose build
 ```
 
 ```bash
@@ -66,7 +154,19 @@ docker compose run --rm --no-deps orders_service composer install
 ```
 
 ```bash
+docker compose run --rm --no-deps payments_service composer install
+```
+
+```bash
+docker compose run --rm --no-deps warehouse_service composer install
+```
+
+```bash
 cp -n orders_service/.env.example orders_service/.env
+```
+
+```bash
+cp -n payments_service/.env.example payments_service/.env
 ```
 
 ```bash
@@ -74,43 +174,45 @@ docker compose run --rm --no-deps orders_service php artisan key:generate
 ```
 
 ```bash
-docker compose up -d --wait orders_service
-```
-
-```bash
-docker compose exec orders_service php artisan migrate
-```
-
-Run its tests (they use in-memory SQLite, not the service's database):
-
-```bash
-docker compose exec orders_service php artisan test
+docker compose run --rm --no-deps payments_service php artisan key:generate
 ```
 
 If your user or group ID is not 1000, set `APP_UID` and `APP_GID` in the root `.env`.
 
-### First-time setup of `warehouse_service`
-
-```bash
-docker compose build warehouse_service
-```
-
-```bash
-docker compose run --rm --no-deps warehouse_service composer install
-```
-
 ### The whole stack
 
-Optionally override the default credentials (`.env` is ignored by Git):
+Optionally override the defaults (`.env` is ignored by Git):
 
 ```bash
 cp .env.example .env
 ```
 
-Start the stack:
+Start the stack. The workers run the migrations:
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --build --wait
+```
+
+After changing code that a worker runs, restart the workers, which do not reload on their own:
+
+```bash
+docker compose restart orders_worker payments_worker warehouse_worker
+```
+
+Run the tests. The Laravel services use in-memory SQLite:
+
+```bash
+docker compose exec orders_service php artisan test
+```
+
+```bash
+docker compose exec payments_service php artisan test
+```
+
+The warehouse tests need PostgreSQL. They create and migrate a separate `warehouse_test` database on `warehouse_db`, and roll back after each test:
+
+```bash
+docker compose exec warehouse_service composer test
 ```
 
 Open a database shell, for example for the warehouse:
@@ -131,8 +233,12 @@ The default RabbitMQ login is `saga` / `saga_secret`. All credentials here are f
 
 | Service | Variables set in `docker-compose.yml` |
 |---|---|
-| `orders_service`, `payments_service` | `DB_*`, `RABBITMQ_*` |
-| `warehouse_service` | `DATABASE_URL`, `MESSENGER_TRANSPORT_DSN` |
+| All services and workers | `RABBITMQ_URL` |
+| `orders_service`, `payments_service` | `DB_*`, `LOG_CHANNEL` |
+| `warehouse_service` | `DATABASE_URL` |
+| `payments_service`, `payments_worker` | `PAYMENTS_PUBLIC_URL`, `PAYMENT_MAX_AMOUNT`, `PAYMENT_SUCCESS_RATE` |
+
+Host ports and the other values you can change are listed in `.env.example`.
 
 Each Laravel service also has its own `.env` for Laravel settings. Variables set in `docker-compose.yml` take precedence over it.
 
@@ -146,27 +252,35 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 | Databases publish no host ports | Other containers could reach a published port through the host |
 | Application and broker ports bind to `127.0.0.1` | Keeps them off the local network |
 | Every service is written out in full, with no YAML anchors or `x-` blocks | Project preference for clear definitions, even with repetition |
+| `php-amqplib` and plain JSON in all three services, not Laravel queues or Symfony Messenger | The two frameworks' message formats do not interoperate |
+| A worker container per service | Consuming is independent of serving HTTP |
+| Transactional outbox and processed-events tables | No lost or doubly applied events |
+| Every service declares the whole queue topology | An event published before its consumer first starts is kept |
+| A payment can be made only after `OrderPending` | Nobody pays for an order whose reservation may still fail |
+| Money is stored as integer cents | No rounding errors |
+| The warehouse uses Doctrine DBAL without the ORM | A few explicit, row-locking queries are enough |
 | `warehouse_service` has its own Dockerfile (PHP 8.4, Composer, `pdo_pgsql`) and runs the PHP built-in server | Local development only |
 | `warehouse_service/.env` and `.env.dev` are committed | Symfony convention: they hold defaults and a development-only `APP_SECRET`. Put real secrets in `.env.local` |
 | Each Laravel service has its own Dockerfile (PHP 8.4, Composer, `pdo_mysql` for orders, `pdo_pgsql` for payments) | The official PHP image has neither these drivers nor Composer, and services stay independent |
 | Laravel services run `php artisan serve` | Enough for local development; not a production server |
-| No Node or Vite files in the Laravel services | Keeps the projects minimal; the welcome page works without them |
+| No Node or Vite files in the Laravel services | Keeps the projects minimal; the home page uses inline CSS |
 | Each `phpunit.xml` forces SQLite over the container's variables | Otherwise tests would run against the development database |
 
 ## Known limitations
 
 - **Isolation through the host:** ports 8001–8003 are published, so with Docker Desktop one application could call another through `host.docker.internal`. A strict broker-only rule would need those ports removed or such calls blocked.
 - **Shared broker account:** all services use the same RabbitMQ user and virtual host, so any service can read or write any queue.
-
+- **Retries are short:** an outage of a service's database longer than about 15 seconds while an event is being handled sends it to the dead-letter queue.
+- **One event at a time:** each worker processes its queue sequentially.
+- **Duplicated messaging code:** a change in `Messaging/` must be copied to all three services.
 - **Shared session cookie name:** both Laravel apps use the same cookie name on `127.0.0.1`, so in one browser they overwrite each other's session. Set a different `SESSION_COOKIE` in each once sessions matter.
 - **No `intl` extension in the Laravel services:** commands that format numbers, such as `php artisan db:show`, fail partway.
-
 - **Short support window:** Symfony 8.1 reaches end of maintenance in January 2027. Upgrade to a newer 8.x release, or use 7.4 LTS.
 
 ## Next steps and open questions
 
-- Add Doctrine and Symfony Messenger (with its AMQP transport and the `amqp` PHP extension) to `warehouse_service`.
-- Choose a RabbitMQ integration for Laravel, which needs an additional package.
-- Define a message format shared by all services. Laravel queue jobs and Symfony Messenger messages are not compatible by default.
-- Decide on exchanges, queues and routing keys.
-- Decide how a business process spanning several services is coordinated and how failures are compensated.
+- Add tests for the messaging layer: retries, dead-lettering and reconnection.
+- Add authentication and rate limiting before exposing any endpoint.
+- Decide who watches the dead-letter queues and how messages are replayed.
+- Delete old rows from `outbox_messages` and `processed_events`.
+- Decide whether orders that stay in `CREATED` or `PENDING` should expire and release their stock.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-13
+
+### chore: Configure saga services and update README
+
+- Add a worker container for each service
+- Make host ports and payment simulation settings configurable
+- Pass the broker address as RABBITMQ_URL
+- Document the HTTP API, events, saga flow and code layout
+
 ## 2026-10-12
 
 ### chore(warehouse): Scaffold service

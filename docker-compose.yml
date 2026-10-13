@@ -9,6 +9,7 @@ name: saga
 services:
   orders_service:
     build: ./orders_service
+    image: saga-orders_service
     working_dir: /var/www/html
     # --no-reload passes the container's environment variables on to the app.
     command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
@@ -16,7 +17,7 @@ services:
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
     ports:
-      - "127.0.0.1:8001:8000"
+      - "127.0.0.1:${ORDERS_PORT:-8001}:8000"
     volumes:
       - ./orders_service:/var/www/html
     environment:
@@ -27,11 +28,8 @@ services:
       DB_DATABASE: ${ORDERS_DB_NAME:-orders}
       DB_USERNAME: ${ORDERS_DB_USER:-orders}
       DB_PASSWORD: ${ORDERS_DB_PASSWORD:-orders_secret}
-      RABBITMQ_HOST: message_broker
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-saga}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-saga_secret}
-      RABBITMQ_VHOST: /
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
+      LOG_CHANNEL: stderr
     networks:
       - orders_internal_network
       - orders_broker_network
@@ -43,19 +41,20 @@ services:
 
   warehouse_service:
     build: ./warehouse_service
+    image: saga-warehouse_service
     working_dir: /var/www/html
     command: ["php", "-S", "0.0.0.0:8000", "-t", "public"]
     # Run as the host user so files written to the mounted directory stay editable.
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
     ports:
-      - "127.0.0.1:8002:8000"
+      - "127.0.0.1:${WAREHOUSE_PORT:-8002}:8000"
     volumes:
       - ./warehouse_service:/var/www/html
     environment:
       HOME: /tmp
       DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@warehouse_db:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
-      MESSENGER_TRANSPORT_DSN: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f/messages
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
     networks:
       - warehouse_internal_network
       - warehouse_broker_network
@@ -67,6 +66,7 @@ services:
 
   payments_service:
     build: ./payments_service
+    image: saga-payments_service
     working_dir: /var/www/html
     # --no-reload passes the container's environment variables on to the app.
     command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
@@ -74,7 +74,7 @@ services:
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
     ports:
-      - "127.0.0.1:8003:8000"
+      - "127.0.0.1:${PAYMENTS_PORT:-8003}:8000"
     volumes:
       - ./payments_service:/var/www/html
     environment:
@@ -85,11 +85,100 @@ services:
       DB_DATABASE: ${PAYMENTS_DB_NAME:-payments}
       DB_USERNAME: ${PAYMENTS_DB_USER:-payments}
       DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
-      RABBITMQ_HOST: message_broker
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:-saga}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-saga_secret}
-      RABBITMQ_VHOST: /
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
+      LOG_CHANNEL: stderr
+      PAYMENTS_PUBLIC_URL: http://localhost:${PAYMENTS_PORT:-8003}
+      PAYMENT_MAX_AMOUNT: ${PAYMENT_MAX_AMOUNT:-10000}
+      PAYMENT_SUCCESS_RATE: ${PAYMENT_SUCCESS_RATE:-95}
+    networks:
+      - payments_internal_network
+      - payments_broker_network
+    depends_on:
+      payments_db:
+        condition: service_healthy
+      message_broker:
+        condition: service_healthy
+
+  # Workers belong to their service: same image, settings and networks.
+
+  orders_worker:
+    image: saga-orders_service
+    pull_policy: never
+    working_dir: /var/www/html
+    # Migrates, then publishes the outbox and consumes events.
+    command: ["sh", "-c", "php artisan migrate --force && exec php artisan saga:consume"]
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    init: true
+    restart: unless-stopped
+    volumes:
+      - ./orders_service:/var/www/html
+    environment:
+      HOME: /tmp
+      DB_CONNECTION: mysql
+      DB_HOST: orders_db
+      DB_PORT: 3306
+      DB_DATABASE: ${ORDERS_DB_NAME:-orders}
+      DB_USERNAME: ${ORDERS_DB_USER:-orders}
+      DB_PASSWORD: ${ORDERS_DB_PASSWORD:-orders_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
+      LOG_CHANNEL: stderr
+    networks:
+      - orders_internal_network
+      - orders_broker_network
+    depends_on:
+      orders_db:
+        condition: service_healthy
+      message_broker:
+        condition: service_healthy
+
+  warehouse_worker:
+    image: saga-warehouse_service
+    pull_policy: never
+    working_dir: /var/www/html
+    # Migrates, then publishes the outbox and consumes events.
+    command: ["sh", "-c", "php bin/console doctrine:migrations:migrate --no-interaction && exec php bin/console saga:consume"]
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    init: true
+    restart: unless-stopped
+    volumes:
+      - ./warehouse_service:/var/www/html
+    environment:
+      HOME: /tmp
+      DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@warehouse_db:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
+    networks:
+      - warehouse_internal_network
+      - warehouse_broker_network
+    depends_on:
+      warehouse_db:
+        condition: service_healthy
+      message_broker:
+        condition: service_healthy
+
+  payments_worker:
+    image: saga-payments_service
+    pull_policy: never
+    working_dir: /var/www/html
+    # Migrates, then publishes the outbox and consumes events.
+    command: ["sh", "-c", "php artisan migrate --force && exec php artisan saga:consume"]
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    init: true
+    restart: unless-stopped
+    volumes:
+      - ./payments_service:/var/www/html
+    environment:
+      HOME: /tmp
+      DB_CONNECTION: pgsql
+      DB_HOST: payments_db
+      DB_PORT: 5432
+      DB_DATABASE: ${PAYMENTS_DB_NAME:-payments}
+      DB_USERNAME: ${PAYMENTS_DB_USER:-payments}
+      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
+      LOG_CHANNEL: stderr
+      PAYMENTS_PUBLIC_URL: http://localhost:${PAYMENTS_PORT:-8003}
+      PAYMENT_MAX_AMOUNT: ${PAYMENT_MAX_AMOUNT:-10000}
+      PAYMENT_SUCCESS_RATE: ${PAYMENT_SUCCESS_RATE:-95}
     networks:
       - payments_internal_network
       - payments_broker_network
@@ -160,8 +249,8 @@ services:
     # Fixed hostname: RabbitMQ stores its data under the node name.
     hostname: message_broker
     ports:
-      - "127.0.0.1:5672:5672"
-      - "127.0.0.1:15672:15672"
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-saga}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-saga_secret}
