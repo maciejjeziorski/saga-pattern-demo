@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-17
+
+### feat(orders): Add order endpoints and saga events
+
+- Add endpoints to create and read orders
+- Add messaging with an outbox, idempotent consumers, retries and dead-lettering
+- Add a worker command that handles saga events
+- Add the orders and messaging migrations
+- Replace the welcome page with a service home page
+- Add saga tests
+
 ## 2026-10-13
 
 ### chore: Configure saga services and update README

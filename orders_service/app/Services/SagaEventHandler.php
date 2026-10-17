@@ -1,0 +1,164 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\OrderStatus;
+use App\Infrastructure\ProcessedEvents;
+use App\Messaging\EventEnvelope;
+use App\Messaging\EventHandler;
+use App\Messaging\EventType;
+use App\Messaging\Outbox;
+use App\Models\Order;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
+
+/** The order state machine: decides the outcome of the saga from the other services' events. */
+final class SagaEventHandler implements EventHandler
+{
+    public function __construct(
+        private readonly Outbox $outbox,
+        private readonly ProcessedEvents $processed,
+    ) {
+    }
+
+    public function handle(EventEnvelope $event): void
+    {
+        DB::transaction(function () use ($event): void {
+            if (!$this->processed->claim($event->eventId)) {
+                Log::info('Duplicate event ignored', $event->logContext());
+
+                return;
+            }
+
+            // The row lock serialises concurrent events for one order.
+            $order = Order::lockForUpdate()->find($event->orderId)
+                ?? throw new RuntimeException("Unknown order {$event->orderId}.");
+
+            match ($event->eventType) {
+                EventType::PRODUCTS_RESERVATION_CONFIRMED => $this->reservationConfirmed($order, $event),
+                EventType::PAYMENT_CREATED => $this->paymentCreated($order, $event),
+                EventType::PRODUCTS_RESERVATION_FAILED,
+                EventType::PAYMENT_FAILED => $this->fail($order, $event),
+                EventType::PAYMENT_ACCEPTED => $this->paymentAccepted($order, $event),
+                EventType::PAYMENT_REJECTED => $this->paymentRejected($order, $event),
+                // Confirmations of compensation and shipping need no state change.
+                default => Log::info("Noted {$event->eventType}", $event->logContext()),
+            };
+        });
+    }
+
+    public function giveUp(EventEnvelope $event, Throwable $reason): void
+    {
+        Log::critical('Order event needs manual attention (see the dead-letter queue)', $event->logContext());
+    }
+
+    private function reservationConfirmed(Order $order, EventEnvelope $event): void
+    {
+        if ($order->status !== OrderStatus::Created) {
+            $this->ignore($order, $event);
+
+            return;
+        }
+
+        $order->reservation_confirmed_at = now();
+        $this->moveToPendingIfReady($order);
+    }
+
+    private function paymentCreated(Order $order, EventEnvelope $event): void
+    {
+        if ($order->status !== OrderStatus::Created) {
+            $this->ignore($order, $event);
+
+            return;
+        }
+
+        $order->payment_id = $event->data['payment_id'];
+        $order->payment_url = $event->data['payment_url'];
+        $this->moveToPendingIfReady($order);
+    }
+
+    private function moveToPendingIfReady(Order $order): void
+    {
+        if ($order->reservation_confirmed_at === null || $order->payment_id === null) {
+            $order->save();
+            Log::info('Waiting for the other confirmation', [
+                'order_id' => $order->id,
+                'reservation_confirmed' => $order->reservation_confirmed_at !== null,
+                'payment_created' => $order->payment_id !== null,
+            ]);
+
+            return;
+        }
+
+        $order->status = OrderStatus::Pending;
+        $order->save();
+
+        $this->emit(EventType::ORDER_PENDING, $order, ['payment_id' => $order->payment_id]);
+        Log::info('Order is now PENDING', ['order_id' => $order->id]);
+    }
+
+    private function fail(Order $order, EventEnvelope $event): void
+    {
+        // A second failure for the same order must not emit OrderFailed again.
+        if ($order->status !== OrderStatus::Created) {
+            $this->ignore($order, $event);
+
+            return;
+        }
+
+        $order->status = OrderStatus::Failed;
+        $order->failure_reason = mb_substr($event->eventType.': '.($event->data['reason'] ?? 'unknown'), 0, 255);
+        $order->save();
+
+        $this->emit(EventType::ORDER_FAILED, $order, ['reason' => $order->failure_reason]);
+        Log::warning('Order FAILED', ['order_id' => $order->id, 'reason' => $order->failure_reason]);
+    }
+
+    private function paymentAccepted(Order $order, EventEnvelope $event): void
+    {
+        $this->recordAttempt($order, $event, true);
+
+        if ($order->status === OrderStatus::Failed) {
+            Log::critical('Payment accepted for a FAILED order: refund required', $event->logContext());
+        } else {
+            $order->status = OrderStatus::Paid;
+            Log::info('Order is now PAID', ['order_id' => $order->id]);
+        }
+
+        $order->save();
+    }
+
+    private function paymentRejected(Order $order, EventEnvelope $event): void
+    {
+        // The status stays as it is, so the customer can try again.
+        $this->recordAttempt($order, $event, false);
+        $order->save();
+        Log::warning('Payment attempt rejected', ['order_id' => $order->id, 'status' => $order->status->value]);
+    }
+
+    private function recordAttempt(Order $order, EventEnvelope $event, bool $success): void
+    {
+        // A late, older event must not overwrite a newer attempt.
+        if ($order->last_payment_at !== null && strcmp($event->timestamp, $order->last_payment_at) < 0) {
+            return;
+        }
+
+        $order->last_payment_success = $success;
+        $order->last_payment_method = $event->data['payment_method'];
+        $order->last_payment_at = $event->timestamp;
+        $order->last_payment_failure_reason = $event->data['failure_reason'] ?? null;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function emit(string $type, Order $order, array $data): void
+    {
+        $this->outbox->add(EventEnvelope::create($type, $order->id, config('saga.service'), $data));
+    }
+
+    private function ignore(Order $order, EventEnvelope $event): void
+    {
+        Log::info("Ignoring {$event->eventType} for an order in status {$order->status->value}", $event->logContext());
+    }
+}

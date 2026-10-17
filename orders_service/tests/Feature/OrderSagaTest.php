@@ -1,0 +1,115 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Messaging\EventEnvelope;
+use App\Messaging\EventType;
+use App\Messaging\Outbox;
+use App\Services\SagaEventHandler;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class OrderSagaTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createOrder(): string
+    {
+        return $this->postJson('/orders/create', [
+            'customer_name' => 'Jane',
+            'customer_email' => 'jane@example.com',
+            'products' => [['product' => 'mouse', 'count' => 2, 'unit_price' => 19.99]],
+            'delivery_price' => 10,
+            'total_price' => 49.98,
+        ])->assertCreated()->assertJsonPath('status', 'CREATED')->json('order_id');
+    }
+
+    private function receive(string $type, string $orderId, array $data = [], ?EventEnvelope $event = null): EventEnvelope
+    {
+        $event ??= EventEnvelope::create($type, $orderId, 'test', $data);
+        app(SagaEventHandler::class)->handle($event);
+
+        return $event;
+    }
+
+    /** @return list<string> */
+    private function emitted(): array
+    {
+        return array_values(array_map(fn (EventEnvelope $e) => $e->eventType, app(Outbox::class)->pending(100)));
+    }
+
+    private const PAYMENT = ['payment_id' => '9b7e6f0a-0000-4000-8000-000000000001', 'payment_url' => 'http://pay.test/1'];
+
+    public static function arrivalOrders(): array
+    {
+        return [
+            'reservation first' => [[EventType::PRODUCTS_RESERVATION_CONFIRMED, EventType::PAYMENT_CREATED]],
+            'payment first' => [[EventType::PAYMENT_CREATED, EventType::PRODUCTS_RESERVATION_CONFIRMED]],
+        ];
+    }
+
+    #[DataProvider('arrivalOrders')]
+    public function test_it_becomes_pending_only_after_both_confirmations(array $types): void
+    {
+        $id = $this->createOrder();
+
+        $this->receive($types[0], $id, self::PAYMENT);
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'CREATED')->assertJsonPath('payment', null);
+
+        $second = $this->receive($types[1], $id, self::PAYMENT);
+        $this->receive($types[1], $id, event: $second); // redelivery
+
+        $this->getJson("/orders/{$id}")
+            ->assertJsonPath('status', 'PENDING')
+            ->assertJsonPath('payment.payment_url', self::PAYMENT['payment_url']);
+        $this->assertSame([EventType::ORDER_CREATED, EventType::ORDER_PENDING], $this->emitted());
+    }
+
+    public function test_a_failure_wins_over_a_late_confirmation_and_is_announced_once(): void
+    {
+        $id = $this->createOrder();
+
+        $this->receive(EventType::PRODUCTS_RESERVATION_FAILED, $id, ['reason' => 'out of stock']);
+        $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
+        $this->receive(EventType::PAYMENT_FAILED, $id, ['reason' => 'too large']);
+
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED')->assertJsonPath('payment', null);
+        $this->assertSame([EventType::ORDER_CREATED, EventType::ORDER_FAILED], $this->emitted());
+    }
+
+    public function test_rejection_allows_a_retry_and_old_events_do_not_overwrite_newer_ones(): void
+    {
+        $id = $this->createOrder();
+        $this->receive(EventType::PRODUCTS_RESERVATION_CONFIRMED, $id);
+        $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
+
+        $rejected = EventEnvelope::create(EventType::PAYMENT_REJECTED, $id, 'test', ['payment_method' => 'card', 'failure_reason' => 'declined']);
+        $this->receive($rejected->eventType, $id, event: $rejected);
+        $this->getJson("/orders/{$id}")
+            ->assertJsonPath('status', 'PENDING')
+            ->assertJsonPath('last_payment_attempt.success', false)
+            ->assertJsonPath('last_payment_attempt.failure_reason', 'declined');
+
+        $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'blik']);
+        // A different event carrying the earlier timestamp arrives late.
+        $late = new EventEnvelope('9b7e6f0a-0000-4000-8000-000000000002', $rejected->eventType, $id, $rejected->timestamp, 'test', $rejected->data);
+        $this->receive($late->eventType, $id, event: $late);
+
+        $this->getJson("/orders/{$id}")
+            ->assertJsonPath('status', 'PAID')
+            ->assertJsonPath('last_payment_attempt.success', true)
+            ->assertJsonPath('last_payment_attempt.payment_method', 'blik');
+    }
+
+    public function test_it_rejects_a_wrong_total(): void
+    {
+        $this->postJson('/orders/create', [
+            'customer_name' => 'Jane',
+            'customer_email' => 'jane@example.com',
+            'products' => [['product' => 'mouse', 'count' => 1, 'unit_price' => 5]],
+            'delivery_price' => 0,
+            'total_price' => 4,
+        ])->assertUnprocessable()->assertJsonValidationErrors('total_price');
+    }
+}
