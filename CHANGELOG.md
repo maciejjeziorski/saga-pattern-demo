@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-22
+
+### feat(payments): Add payment endpoints and saga events
+
+- Add payment endpoints with a simulated payment gateway
+- Add messaging with an outbox, idempotent consumers, retries and dead-lettering
+- Add a worker command that handles saga events
+- Add the payments and messaging migrations
+- Replace the welcome page with a service home page
+- Add saga tests
+
 ## 2026-10-17
 
 ### feat(orders): Add order endpoints and saga events
