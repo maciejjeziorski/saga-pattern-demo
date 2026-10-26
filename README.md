@@ -26,9 +26,9 @@ This file is the place for key project information: how the system works, which 
 | `orders_service` | Application | Laravel 13 | <http://127.0.0.1:8001> |
 | `warehouse_service` | Application | Symfony 8.1 | <http://127.0.0.1:8002> |
 | `payments_service` | Application | Laravel 13 | <http://127.0.0.1:8003> |
-| `orders_db` | Database of `orders_service` | MySQL 8.4 | none |
-| `warehouse_db` | Database of `warehouse_service` | PostgreSQL 18 | none |
-| `payments_db` | Database of `payments_service` | PostgreSQL 18 | none |
+| `orders_db` | Database of `orders_service` | MySQL 8.4 | `127.0.0.1:3306` |
+| `warehouse_db` | Database of `warehouse_service` | PostgreSQL 18 | `127.0.0.1:5433` |
+| `payments_db` | Database of `payments_service` | PostgreSQL 18 | `127.0.0.1:5434` |
 | `message_broker` | Broker and web UI | RabbitMQ 4 | `127.0.0.1:5672`, UI at <http://127.0.0.1:15672> |
 
 `/` on each service shows a page with its name, endpoints and events. The pages are static text: update them when the endpoints or events change. They are `resources/views/home.blade.php` in the Laravel services and `templates/home.html.twig` in `warehouse_service`.
@@ -48,6 +48,12 @@ Each application service is on two networks of its own:
 "Internal" in a network name means private to one service. These networks do not set Docker's `internal: true` option, so outbound access is not blocked.
 
 Each service runs two containers from one image: `<name>_service` serves HTTP, and `<name>_worker` runs the migrations, publishes events and consumes them. Data is kept in a named volume for each database and for RabbitMQ.
+
+## Web UI
+
+<http://localhost:8000> has three sections: create an order, read its details and pay for it. The order ID, payment ID and amount are filled in from the responses. Right after creating an order, the payment ID may not be there yet; get the details again.
+
+The service is two files: `web_ui/index.html` holds the page (markup, styles and script), and `web_ui/app.py` serves it using only Python's standard library. Restart `web_ui` after editing either one. The browser calls `orders_service` and `payments_service` directly, which allow its origin through `config/cors.php`.
 
 ## HTTP API
 
@@ -247,10 +253,11 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 | Decision | Reason |
 |---|---|
 | Services communicate only through the message broker | Project requirement |
-| One database per service, unreachable by the others | Project requirement |
+| One database per service, used only by that service | Project requirement |
 | A separate broker network for each service | A single shared broker network would let services call each other directly |
-| Databases publish no host ports | Other containers could reach a published port through the host |
+| Database ports are published on `127.0.0.1` | Access from local database tools, accepted at the cost of network isolation (see Known limitations) |
 | Application and broker ports bind to `127.0.0.1` | Keeps them off the local network |
+| `web_ui` only serves a page and the browser calls the APIs | The UI needs no network path to the services, which stay isolated from each other |
 | Every service is written out in full, with no YAML anchors or `x-` blocks | Project preference for clear definitions, even with repetition |
 | `php-amqplib` and plain JSON in all three services, not Laravel queues or Symfony Messenger | The two frameworks' message formats do not interoperate |
 | A worker container per service | Consuming is independent of serving HTTP |
@@ -269,6 +276,7 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 ## Known limitations
 
 - **Isolation through the host:** ports 8001–8003 are published, so with Docker Desktop one application could call another through `host.docker.internal`. A strict broker-only rule would need those ports removed or such calls blocked.
+- **Databases are reachable through the host:** with Docker Desktop, a container can connect to another service's database at `host.docker.internal` (confirmed from `orders_service` for ports 5433 and 5434). Only the credentials stop it, and the default ones are in this repository. Remove the `ports` entries of the databases to close this.
 - **Shared broker account:** all services use the same RabbitMQ user and virtual host, so any service can read or write any queue.
 - **Retries are short:** an outage of a service's database longer than about 15 seconds while an event is being handled sends it to the dead-letter queue.
 - **One event at a time:** each worker processes its queue sequentially.

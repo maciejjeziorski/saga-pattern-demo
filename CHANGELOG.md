@@ -2,6 +2,13 @@
 
 ## 2026-10-26
 
+### chore: Configure web UI in Docker Compose and docs
+
+- Add the web_ui container and its network
+- Allow the web UI origins in the orders and payments services
+- Publish the database ports on 127.0.0.1
+- Document the web UI and the database access trade-off
+
 ### feat(warehouse): Add stock reservation and saga events
 
 - Add stock reservations with example stock
