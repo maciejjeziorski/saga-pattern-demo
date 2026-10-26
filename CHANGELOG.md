@@ -2,6 +2,10 @@
 
 ## 2026-10-26
 
+### feat(payments): Allow web UI requests through CORS
+
+- Add a CORS configuration for the payment endpoints
+
 ### feat(orders): Allow web UI requests through CORS
 
 - Add a CORS configuration for the order endpoints
