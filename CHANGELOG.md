@@ -2,6 +2,10 @@
 
 ## 2026-10-26
 
+### feat(orders): Allow web UI requests through CORS
+
+- Add a CORS configuration for the order endpoints
+
 ### chore: Configure web UI in Docker Compose and docs
 
 - Add the web_ui container and its network
