@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-26
+
+### feat(warehouse): Add stock reservation and saga events
+
+- Add stock reservations with example stock
+- Add messaging with an outbox, idempotent consumers, retries and dead-lettering
+- Add a worker command that handles saga events
+- Add Doctrine DBAL, migrations and logging
+- Add a service home page
+- Add tests for the home page and event handling
+
 ## 2026-10-22
 
 ### feat(payments): Add payment endpoints and saga events

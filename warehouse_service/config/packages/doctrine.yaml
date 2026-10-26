@@ -1,0 +1,11 @@
+# DBAL only: the service does not use the ORM.
+doctrine:
+    dbal:
+        url: '%env(resolve:DATABASE_URL)%'
+        profiling_collect_backtrace: '%kernel.debug%'
+
+# Tests use their own database next to the development one, e.g. "warehouse_test".
+when@test:
+    doctrine:
+        dbal:
+            dbname_suffix: '_test'

@@ -18,6 +18,10 @@ services:
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: '../src/'
+        # Framework-independent classes shared by all services; the command builds what it needs.
+        exclude: '../src/Messaging/'
+
+    App\Messaging\Outbox: '@App\Infrastructure\DbalOutbox'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

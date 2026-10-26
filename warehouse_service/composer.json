@@ -7,14 +7,21 @@
         "php": ">=8.4",
         "ext-ctype": "*",
         "ext-iconv": "*",
+        "doctrine/doctrine-bundle": "^3.4",
+        "doctrine/doctrine-migrations-bundle": "^4.0",
+        "php-amqplib/php-amqplib": "^3.7",
         "symfony/console": "8.1.*",
         "symfony/dotenv": "8.1.*",
         "symfony/flex": "^2",
         "symfony/framework-bundle": "8.1.*",
+        "symfony/monolog-bundle": "^4.1",
         "symfony/runtime": "8.1.*",
+        "symfony/twig-bundle": "8.1.*",
+        "symfony/uid": "8.1.*",
         "symfony/yaml": "8.1.*"
     },
     "require-dev": {
+        "phpunit/phpunit": "^12.5"
     },
     "config": {
         "allow-plugins": {
@@ -48,6 +55,11 @@
         "symfony/polyfill-php84": "*"
     },
     "scripts": {
+        "test": [
+            "@php bin/console doctrine:database:create --if-not-exists --env=test",
+            "@php bin/console doctrine:migrations:migrate --no-interaction --env=test",
+            "@php bin/phpunit"
+        ],
         "auto-scripts": {
             "cache:clear": "symfony-cmd",
             "assets:install %PUBLIC_DIR%": "symfony-cmd"
@@ -65,7 +77,8 @@
     "extra": {
         "symfony": {
             "allow-contrib": false,
-            "require": "8.1.*"
+            "require": "8.1.*",
+            "docker": false
         }
     }
 }

@@ -1,0 +1,16 @@
+monolog:
+    channels:
+        - deprecation
+    handlers:
+        # Everything goes to the container's standard error, so `docker compose logs` shows the event flow.
+        main:
+            type: stream
+            path: php://stderr
+            level: info
+            channels: ["!event", "!doctrine", "!console", "!deprecation", "!request"]
+
+when@test:
+    monolog:
+        handlers:
+            main:
+                type: 'null'
