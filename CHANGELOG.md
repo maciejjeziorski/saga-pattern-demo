@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-27
+
+### feat(web): Add web app for testing
+
+- Add a page to create, read and pay for orders
+- Add a Python server for the page
+
 ## 2026-10-26
 
 ### feat(payments): Allow web UI requests through CORS

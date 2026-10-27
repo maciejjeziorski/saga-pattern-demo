@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saga Shop</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; padding: 32px 16px; font: 15px/1.5 system-ui, sans-serif; color: #e5e7eb;
+         background: radial-gradient(60rem 40rem at 0% 0%, #312e81, transparent 70%), #0b1020; }
+  main { max-width: 680px; margin: 0 auto; display: grid; gap: 20px; }
+  h1 { font-size: 2rem; }
+  section { padding: 24px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
+  h2 { font-size: 1.1rem; margin-bottom: 14px; }
+  form { display: grid; gap: 12px; }
+  label { display: grid; gap: 4px; font-size: .8rem; color: #94a3b8; }
+  input, select { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid #334155; background: #0f172a; color: inherit; font: inherit; }
+  input[readonly] { color: #94a3b8; }
+  button { padding: 10px 16px; border: 0; border-radius: 9px; background: #818cf8; color: #0b1020; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.ghost { background: transparent; color: #c7d2fe; border: 1px solid #475569; }
+  .line { display: grid; grid-template-columns: 1fr 80px 110px auto; gap: 8px; align-items: end; }
+  pre { margin-top: 14px; padding: 12px; border-radius: 9px; background: #020617; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre:empty { display: none; }
+  pre.ok { border-left: 3px solid #34d399; }
+  pre.error { border-left: 3px solid #fb7185; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  @media (max-width: 520px) { .line { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Saga Shop</h1>
+    <button type="button" class="ghost" id="clear">Clear</button>
+  </header>
+
+  <section>
+    <h2>1. Create an order</h2>
+    <form id="create">
+      <label>Customer name <input name="customer_name" required value="Jane Doe"></label>
+      <label>Customer email <input name="customer_email" type="email" required value="jane@example.com"></label>
+      <div id="lines"></div>
+      <button type="button" class="ghost" id="add">Add product</button>
+      <label>Delivery price <input name="delivery_price" type="number" min="0" step="0.01" required value="10.00"></label>
+      <label>Total price (calculated) <input name="total_price" readonly></label>
+      <button>Send order</button>
+    </form>
+    <pre id="create-result" aria-live="polite"></pre>
+  </section>
+
+  <section>
+    <h2>2. Order details</h2>
+    <form id="details">
+      <label>Order ID <input name="order_id" required></label>
+      <button>Get details</button>
+    </form>
+    <pre id="details-result" aria-live="polite"></pre>
+  </section>
+
+  <section>
+    <h2>3. Pay for the order</h2>
+    <form id="pay">
+      <label>Payment ID <input name="payment_id" required></label>
+      <label>Amount <input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label>Payment method
+        <select name="payment_method">
+          <option value="card">Card</option>
+          <option value="blik">BLIK</option>
+          <option value="bank_transfer">Bank transfer</option>
+        </select>
+      </label>
+      <button>Send payment</button>
+    </form>
+    <pre id="pay-result" aria-live="polite"></pre>
+  </section>
+</main>
+
+<datalist id="products"><option value="laptop"><option value="monitor"><option value="keyboard"><option value="mouse"></datalist>
+
+<template id="line">
+  <div class="line">
+    <label>Product <input data-field="product" list="products" required></label>
+    <label>Count <input data-field="count" type="number" min="1" step="1" required value="1"></label>
+    <label>Unit price <input data-field="unit_price" type="number" min="0" step="0.01" required value="19.99"></label>
+    <button type="button" class="ghost" data-remove aria-label="Remove product">&times;</button>
+  </div>
+</template>
+
+<script>
+const config = __CONFIG__;
+const create = document.querySelector("#create");
+const details = document.querySelector("#details");
+const pay = document.querySelector("#pay");
+const lines = document.querySelector("#lines");
+lines.style.cssText = "display:grid;gap:8px";
+
+const products = () => [...lines.children].map(row => ({
+  product: row.querySelector("[data-field=product]").value.trim(),
+  count: Number(row.querySelector("[data-field=count]").value),
+  unit_price: Number(row.querySelector("[data-field=unit_price]").value),
+}));
+
+// Summed in cents to avoid floating point errors; the service rejects a wrong total.
+function updateTotal() {
+  const cents = value => Math.round(Number(value) * 100);
+  const total = products().reduce((sum, p) => sum + p.count * cents(p.unit_price), cents(create.delivery_price.value));
+  create.total_price.value = (total / 100).toFixed(2);
+}
+
+function addLine(product = "") {
+  lines.append(document.querySelector("#line").content.cloneNode(true));
+  lines.lastElementChild.querySelector("[data-field=product]").value = product;
+  updateTotal();
+}
+
+document.querySelector("#add").onclick = () => addLine();
+lines.onclick = event => {
+  if (event.target.matches("[data-remove]") && lines.children.length > 1) {
+    event.target.closest(".line").remove();
+    updateTotal();
+  }
+};
+create.oninput = updateTotal;
+
+// Bumped by Clear, so that answers to earlier requests are ignored.
+let generation = 0;
+
+// Also used on page load: the one definition of the initial state.
+function reset() {
+  generation++;
+  for (const form of [create, details, pay]) form.reset();
+  for (const output of document.querySelectorAll("pre")) {
+    output.textContent = "";
+    output.className = "";
+  }
+  lines.replaceChildren();
+  addLine("mouse");
+}
+
+document.querySelector("#clear").onclick = reset;
+reset();
+
+// Sends a form's request and shows the answer under it.
+function handle(form, request) {
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const output = document.querySelector(`#${form.id}-result`);
+    const button = form.querySelector("button:not([type=button])");
+    button.disabled = true;
+    const started = generation;
+    output.className = "";
+    output.textContent = "Sending...";
+    try {
+      const [url, body, onSuccess] = request();
+      const response = await fetch(url, {
+        method: body ? "POST" : "GET",
+        headers: { "Accept": "application/json", ...(body && { "Content-Type": "application/json" }) },
+        body: body && JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (started !== generation) return;
+      output.className = response.ok ? "ok" : "error";
+      output.textContent = `HTTP ${response.status}\n${JSON.stringify(data, null, 2)}`;
+      if (response.ok) onSuccess?.(data);
+    } catch (error) {
+      if (started !== generation) return;
+      output.className = "error";
+      output.textContent = `Request failed: ${error.message}`;
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
+handle(create, () => [
+  `${config.orders}/orders/create`,
+  {
+    customer_name: create.customer_name.value,
+    customer_email: create.customer_email.value,
+    products: products(),
+    delivery_price: Number(create.delivery_price.value),
+    total_price: Number(create.total_price.value),
+  },
+  order => {
+    details.order_id.value = order.order_id;
+    // Drop what belongs to the previous order.
+    pay.payment_id.value = pay.amount.value = "";
+    for (const id of ["details-result", "pay-result"]) document.getElementById(id).textContent = "";
+  },
+]);
+
+handle(details, () => [
+  `${config.orders}/orders/${encodeURIComponent(details.order_id.value.trim())}`,
+  null,
+  order => {
+    const paymentId = order.payment?.payment_id;
+    pay.payment_id.value = paymentId ?? "";
+    pay.amount.value = paymentId ? order.total_price.toFixed(2) : "";
+  },
+]);
+
+handle(pay, () => [
+  `${config.payments}/payments/${encodeURIComponent(pay.payment_id.value.trim())}/pay`,
+  { amount: Number(pay.amount.value), payment_method: pay.payment_method.value },
+]);
+</script>
+</body>
+</html>
