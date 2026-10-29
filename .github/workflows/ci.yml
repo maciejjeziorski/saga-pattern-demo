@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  laravel:
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [orders_service, payments_service]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: sockets, pdo_sqlite
+      - run: composer install --no-interaction --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - run: vendor/bin/pint --test
+      - run: php artisan test
+
+  warehouse:
+    name: warehouse_service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: warehouse_service
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: warehouse
+          POSTGRES_PASSWORD: warehouse
+          POSTGRES_DB: warehouse
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U warehouse" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://warehouse:warehouse@127.0.0.1:5432/warehouse?serverVersion=18&charset=utf8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: sockets, pdo_pgsql
+      - run: composer install --no-interaction --no-progress
+      - run: composer test
+
+  consistency:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shared code is identical in all services
+        run: |
+          for service in payments_service/app warehouse_service/src; do
+            diff -r orders_service/app/Messaging "$service/Messaging"
+            diff -r orders_service/app/Telemetry/Telemetry.php "$service/Telemetry/Telemetry.php"
+          done
+      - name: Compose file is valid
+        run: docker compose config --quiet
+      - name: Python files compile
+        run: python3 -m py_compile web_ui/*.py

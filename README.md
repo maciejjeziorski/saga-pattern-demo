@@ -1,35 +1,97 @@
-# saga
+# Saga
 
-Three PHP services, each with its own database, that communicate only through a message broker.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-This file is the place for key project information: how the system works, which architectural decisions were made and why, and what is still open. Update it in the same change as the thing it describes.
+A choreographed **saga** across three PHP microservices, each with its own database, that communicate only through RabbitMQ. It includes end-to-end tracing, logs and metrics, and a load test that checks every order reaches the right final state.
+
+**Stack:** Laravel 13 · Symfony 8.1 · PHP 8.4 · RabbitMQ 4 · MySQL 8.4 · PostgreSQL 18 · OpenTelemetry · Grafana, Tempo, Loki, Prometheus · Docker Compose
+
+```mermaid
+flowchart LR
+    UI[web_ui<br/>pages + load test] -->|HTTP| O & P
+    O[orders_service<br/>+ worker] <--> MQ((RabbitMQ))
+    W[warehouse_service<br/>+ worker] <--> MQ
+    P[payments_service<br/>+ worker] <--> MQ
+    O --- ODB[(MySQL)]
+    W --- WDB[(PostgreSQL)]
+    P --- PDB[(PostgreSQL)]
+    O & W & P -.->|OTLP| C[observability_collector] -.-> T[Tempo / Loki / Prometheus] -.-> G[Grafana :8005]
+```
+
+## Quick start
+
+You need Docker with Compose. Nothing else has to be installed.
+
+```bash
+docker compose up -d --build --wait
+```
+
+The first start downloads the images and PHP dependencies, creates the Laravel `.env` files and runs the migrations.
+
+| Open | URL |
+|---|---|
+| Order pages | <http://localhost:8000> |
+| Load test | <http://localhost:8000/load> |
+| Observability (Grafana) | <http://localhost:8005> |
+| RabbitMQ (`saga` / `saga_secret`) | <http://localhost:15672> |
+
+If your user or group ID is not 1000, first copy `.env.example` to `.env` and set `APP_UID` and `APP_GID`.
+
+## Observability
+
+Grafana on port 8005 opens on the **Saga overview** dashboard, without a login. It shows:
+
+- request and event rates, durations and errors, queue depths and dead-lettered messages;
+- a list of the latest **requests** and of the latest **events** published and consumed;
+- the **logs** of all services.
+
+Enter an order ID at the top to follow one order. Clicking a trace ID shows its path through the services: the request, then every event published and consumed because of it. A payment is a request of its own, so it has its own trace; the order ID links the two.
+
+| Part | Role |
+|---|---|
+| `observability_collector` (OpenTelemetry Collector) | Receives traces and logs, derives metrics from the spans, scrapes queue depths from RabbitMQ |
+| `observability_tempo` | Traces |
+| `observability_loki` | Logs |
+| `observability_prometheus` | Metrics |
+| `observability_grafana` | Dashboard, provisioned from `observability/grafana/` |
+
+Every HTTP request (except the `/up` health checks) of the three services and every event is recorded; nothing is sampled out. The `web_ui` pages themselves are not traced. Traces carry the trace context in the event's `traceparent` field. Telemetry data is not kept in volumes: it is lost when its containers are removed.
+
+## Load testing
+
+Use <http://localhost:8000/load>, or a terminal:
+
+```bash
+docker compose exec app_web_ui python load_test.py --orders 2000 --concurrency 100
+```
+
+Each virtual customer creates an order, waits until it is payable, pays, and waits for `PAID`. A configurable share orders an unknown product or exceeds the payment limit, to exercise compensation. The report lists order outcomes, response codes and latency percentiles. `error`, `timed out` and `wrong state` outcomes mean the saga is broken, and make the command exit with a non-zero status.
+
+The load test orders `load-test-item`, which has practically unlimited stock. Test orders stay in the databases.
+
+Reference run on one 16-core development machine (WSL2), 2000 orders with 100 concurrent customers: all orders ended in the right state, about 240 requests/s and 16 orders/s, median 3.3 s from creation to `PENDING`. The CPU of `orders_service`, which serves the status polling, was the busiest part.
+
+Telemetry is not free. In an 800-order comparison, disabling it raised throughput from 16 to 24 orders/s and lowered the median order read from 30 ms to 11 ms, because PHP serialises and sends the spans after each request. To compare, set `OTEL_EXPORTER_OTLP_ENDPOINT` to an empty value.
 
 ## Current status
 
-**Done**
+**Done:** the order saga with idempotent consumers, retries and dead-letter queues; observability; load testing; tests and CI.
 
-- Order saga across the three services: HTTP endpoints, events, idempotent consumers, retries and dead-letter queues
-- Laravel 13 (`orders_service`, `payments_service`) and Symfony 8.1 (`warehouse_service`), each with its own database
-- Tests for the event handling of all three services, and for the order and payment endpoints
-
-**Not done**
-
-- The messaging layer (`Messaging/`) has no automated tests; it was only checked against the running broker.
-- No authentication on any endpoint.
-- Nothing monitors the dead-letter queues, and there are no refunds.
-- The first-time setup below has not been tried on a clean clone.
+**Not done:** authentication; alerting on dead-lettered messages; refunds; automated tests for the worker's retry, dead-letter and reconnect paths. The CI workflow has not yet run on GitHub.
 
 ## Services
 
 | Service | Role | Technology | Host access |
 |---|---|---|---|
-| `orders_service` | Application | Laravel 13 | <http://127.0.0.1:8001> |
-| `warehouse_service` | Application | Symfony 8.1 | <http://127.0.0.1:8002> |
-| `payments_service` | Application | Laravel 13 | <http://127.0.0.1:8003> |
-| `orders_db` | Database of `orders_service` | MySQL 8.4 | `127.0.0.1:3306` |
-| `warehouse_db` | Database of `warehouse_service` | PostgreSQL 18 | `127.0.0.1:5433` |
-| `payments_db` | Database of `payments_service` | PostgreSQL 18 | `127.0.0.1:5434` |
+| `app_orders` | Application | Laravel 13 | <http://127.0.0.1:8001> |
+| `app_warehouse` | Application | Symfony 8.1 | <http://127.0.0.1:8002> |
+| `app_payments` | Application | Laravel 13 | <http://127.0.0.1:8003> |
+| `db_orders` | Database of `app_orders` | MySQL 8.4 | `127.0.0.1:3306` |
+| `db_warehouse` | Database of `app_warehouse` | PostgreSQL 18 | `127.0.0.1:5433` |
+| `db_payments` | Database of `app_payments` | PostgreSQL 18 | `127.0.0.1:5434` |
 | `message_broker` | Broker and web UI | RabbitMQ 4 | `127.0.0.1:5672`, UI at <http://127.0.0.1:15672> |
+| `app_web_ui` | Order pages and load test | Python standard library | <http://127.0.0.1:8000> |
+| `observability_grafana` | Observability dashboard | Grafana 13 | <http://127.0.0.1:8005> |
 
 `/` on each service shows a page with its name, endpoints and events. The pages are static text: update them when the endpoints or events change. They are `resources/views/home.blade.php` in the Laravel services and `templates/home.html.twig` in `warehouse_service`.
 
@@ -39,11 +101,11 @@ Each application service is on two networks of its own:
 
 | Service | Database network | Broker network |
 |---|---|---|
-| `orders_service` | `orders_internal_network` | `orders_broker_network` |
-| `warehouse_service` | `warehouse_internal_network` | `warehouse_broker_network` |
-| `payments_service` | `payments_internal_network` | `payments_broker_network` |
+| `app_orders` | `orders_internal_network` | `orders_broker_network` |
+| `app_warehouse` | `warehouse_internal_network` | `warehouse_broker_network` |
+| `app_payments` | `payments_internal_network` | `payments_broker_network` |
 
-`message_broker` joins all three broker networks. No two application services share a network.
+`message_broker` joins all three broker networks. Each application also has its own network to the `observability_collector`, and `orders_service` and `payments_service` each have one to `app_web_ui`. No two application services share a network.
 
 "Internal" in a network name means private to one service. These networks do not set Docker's `internal: true` option, so outbound access is not blocked.
 
@@ -53,7 +115,9 @@ Each service runs two containers from one image: `<name>_service` serves HTTP, a
 
 <http://localhost:8000> has three sections: create an order, read its details and pay for it. The order ID, payment ID and amount are filled in from the responses. Right after creating an order, the payment ID may not be there yet; get the details again.
 
-The service is two files: `web_ui/index.html` holds the page (markup, styles and script), and `web_ui/app.py` serves it using only Python's standard library. Restart `web_ui` after editing either one. The browser calls `orders_service` and `payments_service` directly, which allow its origin through `config/cors.php`.
+On this page the browser calls `orders_service` and `payments_service` directly, which allow its origin through `config/cors.php`. The load test runs inside the `app_web_ui` container and calls them over their `_web_network`s.
+
+The service is `web_ui/app.py` (server), `load_test.py`, and the pages `index.html` and `load.html`. It uses only Python's standard library. Restart `app_web_ui` after editing it.
 
 ## HTTP API
 
@@ -83,7 +147,7 @@ curl -X POST http://127.0.0.1:8003/payments/PAYMENT_ID/pay -H 'Content-Type: app
 
 Payment methods: `card`, `blik`, `bank_transfer`. Order statuses: `CREATED`, `PENDING`, `PAID`, `FAILED`.
 
-The warehouse starts with example stock: 10 `laptop`, 20 `monitor`, 50 `keyboard`, 100 `mouse`. Any other product fails the reservation. Orders above `PAYMENT_MAX_AMOUNT` fail the payment.
+The warehouse starts with example stock: 10 `laptop`, 20 `monitor`, 50 `keyboard`, 100 `mouse`. Any other product fails the reservation. Orders above `PAYMENT_MAX_AMOUNT` fail the payment. A further product, `load-test-item`, is for load tests.
 
 ## Events
 
@@ -97,7 +161,8 @@ Every message is JSON with this envelope:
   "order_id": "uuid",
   "timestamp": "2026-11-27T12:00:00.000000Z",
   "producer": "orders_service",
-  "data": {}
+  "data": {},
+  "traceparent": "00-<trace id>-<span id>-01"
 }
 ```
 
@@ -133,7 +198,7 @@ Every message is JSON with this envelope:
 Follow the flow in the logs:
 
 ```bash
-docker compose logs -f orders_worker warehouse_worker payments_worker
+docker compose logs -f worker_orders worker_warehouse worker_payments
 ```
 
 ## Code layout
@@ -142,89 +207,44 @@ docker compose logs -f orders_worker warehouse_worker payments_worker
 |---|---|---|
 | Messaging (identical in all three) | `app/Messaging/` | `src/Messaging/` |
 | Event handling | `app/Services/SagaEventHandler.php` | `src/Reservation/SagaEventHandler.php` |
+| Telemetry (`Telemetry.php` identical in all three) | `app/Telemetry/`, `app/Http/Middleware/` | `src/Telemetry/` |
 | Database adapters | `app/Infrastructure/` | `src/Infrastructure/` |
 | HTTP | `routes/api.php`, `app/Http/` | `src/Controller/` (home page only) |
 
-## Running it
+## Development
 
-### First-time setup
-
-Dependencies and the Laravel `.env` files are not in Git. After cloning:
+The code is mounted into the containers, so HTTP changes apply immediately. The workers do not reload:
 
 ```bash
-docker compose build
-```
-
-```bash
-docker compose run --rm --no-deps orders_service composer install
-```
-
-```bash
-docker compose run --rm --no-deps payments_service composer install
-```
-
-```bash
-docker compose run --rm --no-deps warehouse_service composer install
-```
-
-```bash
-cp -n orders_service/.env.example orders_service/.env
-```
-
-```bash
-cp -n payments_service/.env.example payments_service/.env
-```
-
-```bash
-docker compose run --rm --no-deps orders_service php artisan key:generate
-```
-
-```bash
-docker compose run --rm --no-deps payments_service php artisan key:generate
-```
-
-If your user or group ID is not 1000, set `APP_UID` and `APP_GID` in the root `.env`.
-
-### The whole stack
-
-Optionally override the defaults (`.env` is ignored by Git):
-
-```bash
-cp .env.example .env
-```
-
-Start the stack. The workers run the migrations:
-
-```bash
-docker compose up -d --build --wait
-```
-
-After changing code that a worker runs, restart the workers, which do not reload on their own:
-
-```bash
-docker compose restart orders_worker payments_worker warehouse_worker
+docker compose restart worker_orders worker_payments worker_warehouse
 ```
 
 Run the tests. The Laravel services use in-memory SQLite:
 
 ```bash
-docker compose exec orders_service php artisan test
+docker compose exec app_orders php artisan test
 ```
 
 ```bash
-docker compose exec payments_service php artisan test
+docker compose exec app_payments php artisan test
 ```
 
 The warehouse tests need PostgreSQL. They create and migrate a separate `warehouse_test` database on `warehouse_db`, and roll back after each test:
 
 ```bash
-docker compose exec warehouse_service composer test
+docker compose exec app_warehouse composer test
+```
+
+Check the code style of a Laravel service:
+
+```bash
+docker compose exec app_orders vendor/bin/pint --test
 ```
 
 Open a database shell, for example for the warehouse:
 
 ```bash
-docker compose exec warehouse_db psql -U warehouse
+docker compose exec db_warehouse psql -U warehouse
 ```
 
 Stop the stack and keep the data:
@@ -233,14 +253,17 @@ Stop the stack and keep the data:
 docker compose down
 ```
 
-The default RabbitMQ login is `saga` / `saga_secret`. All credentials here are for local development only. Database credentials apply only when a volume is first created.
+Ports and credentials can be changed in `.env` (see `.env.example`). All credentials here are for local development only, and database credentials apply only when a volume is first created.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the tests, the code style check, and a check that the shared code is identical in all services.
 
 ## Configuration
 
 | Service | Variables set in `docker-compose.yml` |
 |---|---|
-| All services and workers | `RABBITMQ_URL` |
-| `orders_service`, `payments_service` | `DB_*`, `LOG_CHANNEL` |
+| All services and workers | `RABBITMQ_URL`, `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT` (empty disables telemetry) |
+| The three HTTP services | `PHP_CLI_SERVER_WORKERS` |
+| `orders_service`, `payments_service` | `DB_*`, `LOG_CHANNEL`, `LOG_STACK` |
 | `warehouse_service` | `DATABASE_URL` |
 | `payments_service`, `payments_worker` | `PAYMENTS_PUBLIC_URL`, `PAYMENT_MAX_AMOUNT`, `PAYMENT_SUCCESS_RATE` |
 
@@ -257,9 +280,16 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 | A separate broker network for each service | A single shared broker network would let services call each other directly |
 | Database ports are published on `127.0.0.1` | Access from local database tools, accepted at the cost of network isolation (see Known limitations) |
 | Application and broker ports bind to `127.0.0.1` | Keeps them off the local network |
-| `web_ui` only serves a page and the browser calls the APIs | The UI needs no network path to the services, which stay isolated from each other |
+| `app_web_ui` only serves a page and the browser calls the APIs | The UI needs no network path to the services, which stay isolated from each other |
 | Every service is written out in full, with no YAML anchors or `x-` blocks | Project preference for clear definitions, even with repetition |
 | `php-amqplib` and plain JSON in all three services, not Laravel queues or Symfony Messenger | The two frameworks' message formats do not interoperate |
+| OpenTelemetry with a collector in front of Tempo, Loki and Prometheus | Vendor-neutral instrumentation; the storage can be replaced without touching the services |
+| A separate telemetry network for each service | A shared one would let the services reach each other |
+| Metrics are derived from spans in the collector | Short-lived PHP processes cannot hold counters |
+| Hand-placed spans (HTTP, publish, consume) instead of auto-instrumentation | No extra PHP extension, and span names follow the saga |
+| Collector service named without an underscore | The PHP exporter rejects underscores in host names |
+| A container entrypoint prepares a fresh clone | One command starts the project, while the code stays mounted for development |
+| The warehouse worker runs with `--no-debug` | In debug mode Doctrine keeps every query, and the worker ran out of memory under load |
 | A worker container per service | Consuming is independent of serving HTTP |
 | Transactional outbox and processed-events tables | No lost or doubly applied events |
 | Every service declares the whole queue topology | An event published before its consumer first starts is kept |
@@ -269,7 +299,8 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 | `warehouse_service` has its own Dockerfile (PHP 8.4, Composer, `pdo_pgsql`) and runs the PHP built-in server | Local development only |
 | `warehouse_service/.env` and `.env.dev` are committed | Symfony convention: they hold defaults and a development-only `APP_SECRET`. Put real secrets in `.env.local` |
 | Each Laravel service has its own Dockerfile (PHP 8.4, Composer, `pdo_mysql` for orders, `pdo_pgsql` for payments) | The official PHP image has neither these drivers nor Composer, and services stay independent |
-| Laravel services run `php artisan serve` | Enough for local development; not a production server |
+| PHP built-in servers with `PHP_CLI_SERVER_WORKERS` | Enough for local development and load experiments; not production servers |
+| The Laravel skeleton's unused models, migrations and config files were removed | Only code the service uses is kept |
 | No Node or Vite files in the Laravel services | Keeps the projects minimal; the home page uses inline CSS |
 | Each `phpunit.xml` forces SQLite over the container's variables | Otherwise tests would run against the development database |
 
@@ -279,7 +310,9 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 - **Databases are reachable through the host:** with Docker Desktop, a container can connect to another service's database at `host.docker.internal` (confirmed from `orders_service` for ports 5433 and 5434). Only the credentials stop it, and the default ones are in this repository. Remove the `ports` entries of the databases to close this.
 - **Shared broker account:** all services use the same RabbitMQ user and virtual host, so any service can read or write any queue.
 - **Retries are short:** an outage of a service's database longer than about 15 seconds while an event is being handled sends it to the dead-letter queue.
-- **One event at a time:** each worker processes its queue sequentially.
+- **One event at a time:** each worker processes its queue sequentially. Running several workers of one service is not supported yet: they would publish outbox events twice.
+- **Grafana has no login:** anyone who can reach port 8005 can view and edit it. It listens on `127.0.0.1` only.
+- **Debug settings:** the services run with debugging on, so error responses contain stack traces.
 - **Duplicated messaging code:** a change in `Messaging/` must be copied to all three services.
 - **Shared session cookie name:** both Laravel apps use the same cookie name on `127.0.0.1`, so in one browser they overwrite each other's session. Set a different `SESSION_COOKIE` in each once sessions matter.
 - **No `intl` extension in the Laravel services:** commands that format numbers, such as `php artisan db:show`, fail partway.
@@ -287,7 +320,11 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 
 ## Next steps and open questions
 
-- Add tests for the messaging layer: retries, dead-lettering and reconnection.
+- Serve PHP with FrankenPHP or PHP-FPM, and cache the framework configuration.
+- Install the `protobuf` PHP extension to reduce the cost of telemetry.
+- Claim outbox rows with `SKIP LOCKED`, then run several workers per service.
+- Add alerts on dead-lettered messages and growing queues.
+- Add tests for the worker: retries, dead-lettering and reconnection.
 - Add authentication and rate limiting before exposing any endpoint.
 - Decide who watches the dead-letter queues and how messages are replayed.
 - Delete old rows from `outbox_messages` and `processed_events`.

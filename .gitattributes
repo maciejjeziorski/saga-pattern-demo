@@ -1,0 +1,2 @@
+# Scripts must keep LF line endings to run inside the containers.
+* text=auto eol=lf

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-29
+
+### chore: Add CI, license and telemetry configuration
+
+- Add a GitHub Actions workflow and the MIT license
+- Keep LF line endings through .gitattributes
+- Add the observability containers and telemetry networks
+- Rename the application, database and worker containers
+- Add health checks and configurable PHP server workers
+- Rewrite the README with quick start, observability and load testing
+
 ## 2026-10-27
 
 ### feat(web): Add web app for testing

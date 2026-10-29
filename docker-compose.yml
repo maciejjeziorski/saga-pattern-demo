@@ -2,12 +2,12 @@ name: saga
 
 # Local development only: the default credentials below are not for production.
 #
-# Network isolation: each application service has one private network to its
-# database and one private network to the message broker. No two application
-# services share a network, so they can only communicate through the broker.
+# Network isolation: each application service has its own network to its database,
+# to the message broker, to the telemetry collector and (APIs only) to app_web_ui.
+# No two application services share a network, so they only communicate through the broker.
 
 services:
-  orders_service:
+  app_orders:
     build: ./orders_service
     image: saga-orders_service
     working_dir: /var/www/html
@@ -22,25 +22,40 @@ services:
       - ./orders_service:/var/www/html
     environment:
       HOME: /tmp
+      # Requests served at the same time.
+      PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
+      OTEL_SERVICE_NAME: orders_service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
       DB_CONNECTION: mysql
-      DB_HOST: orders_db
+      DB_HOST: db_orders
       DB_PORT: 3306
       DB_DATABASE: ${ORDERS_DB_NAME:-orders}
       DB_USERNAME: ${ORDERS_DB_USER:-orders}
       DB_PASSWORD: ${ORDERS_DB_PASSWORD:-orders_secret}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
-      LOG_CHANNEL: stderr
+      LOG_CHANNEL: stack
+      LOG_STACK: stderr,otel
       WEB_UI_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
     networks:
       - orders_internal_network
       - orders_broker_network
+      - orders_telemetry_network
+      - orders_web_network
+    # The first start installs dependencies, which takes a while.
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+      start_interval: 2s
     depends_on:
-      orders_db:
+      db_orders:
         condition: service_healthy
       message_broker:
         condition: service_healthy
 
-  warehouse_service:
+  app_warehouse:
     build: ./warehouse_service
     image: saga-warehouse_service
     working_dir: /var/www/html
@@ -54,18 +69,31 @@ services:
       - ./warehouse_service:/var/www/html
     environment:
       HOME: /tmp
-      DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@warehouse_db:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
+      # Requests served at the same time.
+      PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
+      OTEL_SERVICE_NAME: warehouse_service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
+      DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@db_warehouse:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
     networks:
       - warehouse_internal_network
       - warehouse_broker_network
+      - warehouse_telemetry_network
+    # The first start installs dependencies, which takes a while.
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+      start_interval: 2s
     depends_on:
-      warehouse_db:
+      db_warehouse:
         condition: service_healthy
       message_broker:
         condition: service_healthy
 
-  payments_service:
+  app_payments:
     build: ./payments_service
     image: saga-payments_service
     working_dir: /var/www/html
@@ -80,14 +108,19 @@ services:
       - ./payments_service:/var/www/html
     environment:
       HOME: /tmp
+      # Requests served at the same time.
+      PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
+      OTEL_SERVICE_NAME: payments_service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
       DB_CONNECTION: pgsql
-      DB_HOST: payments_db
+      DB_HOST: db_payments
       DB_PORT: 5432
       DB_DATABASE: ${PAYMENTS_DB_NAME:-payments}
       DB_USERNAME: ${PAYMENTS_DB_USER:-payments}
       DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
-      LOG_CHANNEL: stderr
+      LOG_CHANNEL: stack
+      LOG_STACK: stderr,otel
       PAYMENTS_PUBLIC_URL: http://localhost:${PAYMENTS_PORT:-8003}
       PAYMENT_MAX_AMOUNT: ${PAYMENT_MAX_AMOUNT:-10000}
       PAYMENT_SUCCESS_RATE: ${PAYMENT_SUCCESS_RATE:-95}
@@ -95,15 +128,24 @@ services:
     networks:
       - payments_internal_network
       - payments_broker_network
+      - payments_telemetry_network
+      - payments_web_network
+    # The first start installs dependencies, which takes a while.
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+      start_interval: 2s
     depends_on:
-      payments_db:
+      db_payments:
         condition: service_healthy
       message_broker:
         condition: service_healthy
 
-  # Browser UI for the order flow. It shares no network with the other services:
-  # the visitor's browser calls their published ports.
-  web_ui:
+  # Browser UI and load test. It has a separate network to each API it calls.
+  app_web_ui:
     image: python:3.14-alpine
     working_dir: /app
     command: ["python", "app.py"]
@@ -117,12 +159,18 @@ services:
       PYTHONDONTWRITEBYTECODE: 1
       ORDERS_URL: http://localhost:${ORDERS_PORT:-8001}
       PAYMENTS_URL: http://localhost:${PAYMENTS_PORT:-8003}
+      GRAFANA_URL: http://localhost:${GRAFANA_PORT:-8005}
+      # The load test calls the services directly, over the networks below.
+      ORDERS_INTERNAL_URL: http://app_orders:8000
+      PAYMENTS_INTERNAL_URL: http://app_payments:8000
     networks:
       - web_ui_network
+      - orders_web_network
+      - payments_web_network
 
   # Workers belong to their service: same image, settings and networks.
 
-  orders_worker:
+  worker_orders:
     image: saga-orders_service
     pull_policy: never
     working_dir: /var/www/html
@@ -135,29 +183,34 @@ services:
       - ./orders_service:/var/www/html
     environment:
       HOME: /tmp
+      OTEL_SERVICE_NAME: orders_worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
       DB_CONNECTION: mysql
-      DB_HOST: orders_db
+      DB_HOST: db_orders
       DB_PORT: 3306
       DB_DATABASE: ${ORDERS_DB_NAME:-orders}
       DB_USERNAME: ${ORDERS_DB_USER:-orders}
       DB_PASSWORD: ${ORDERS_DB_PASSWORD:-orders_secret}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
-      LOG_CHANNEL: stderr
+      LOG_CHANNEL: stack
+      LOG_STACK: stderr,otel
     networks:
       - orders_internal_network
       - orders_broker_network
+      - orders_telemetry_network
     depends_on:
-      orders_db:
+      db_orders:
         condition: service_healthy
       message_broker:
         condition: service_healthy
 
-  warehouse_worker:
+  worker_warehouse:
     image: saga-warehouse_service
     pull_policy: never
     working_dir: /var/www/html
     # Migrates, then publishes the outbox and consumes events.
-    command: ["sh", "-c", "php bin/console doctrine:migrations:migrate --no-interaction && exec php bin/console saga:consume"]
+    # --no-debug: in debug mode Doctrine keeps every query, and a long-running process runs out of memory.
+    command: ["sh", "-c", "php bin/console doctrine:migrations:migrate --no-interaction && exec php bin/console saga:consume --no-debug"]
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
     restart: unless-stopped
@@ -165,18 +218,21 @@ services:
       - ./warehouse_service:/var/www/html
     environment:
       HOME: /tmp
-      DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@warehouse_db:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
+      OTEL_SERVICE_NAME: warehouse_worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
+      DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@db_warehouse:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
     networks:
       - warehouse_internal_network
       - warehouse_broker_network
+      - warehouse_telemetry_network
     depends_on:
-      warehouse_db:
+      db_warehouse:
         condition: service_healthy
       message_broker:
         condition: service_healthy
 
-  payments_worker:
+  worker_payments:
     image: saga-payments_service
     pull_policy: never
     working_dir: /var/www/html
@@ -189,22 +245,26 @@ services:
       - ./payments_service:/var/www/html
     environment:
       HOME: /tmp
+      OTEL_SERVICE_NAME: payments_worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
       DB_CONNECTION: pgsql
-      DB_HOST: payments_db
+      DB_HOST: db_payments
       DB_PORT: 5432
       DB_DATABASE: ${PAYMENTS_DB_NAME:-payments}
       DB_USERNAME: ${PAYMENTS_DB_USER:-payments}
       DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
-      LOG_CHANNEL: stderr
+      LOG_CHANNEL: stack
+      LOG_STACK: stderr,otel
       PAYMENTS_PUBLIC_URL: http://localhost:${PAYMENTS_PORT:-8003}
       PAYMENT_MAX_AMOUNT: ${PAYMENT_MAX_AMOUNT:-10000}
       PAYMENT_SUCCESS_RATE: ${PAYMENT_SUCCESS_RATE:-95}
     networks:
       - payments_internal_network
       - payments_broker_network
+      - payments_telemetry_network
     depends_on:
-      payments_db:
+      db_payments:
         condition: service_healthy
       message_broker:
         condition: service_healthy
@@ -212,7 +272,7 @@ services:
   # Database ports are published for local tools only. Other containers may be able to
   # reach them through the host, so only the credentials separate the databases there.
 
-  orders_db:
+  db_orders:
     image: mysql:8.4
     ports:
       - "127.0.0.1:${ORDERS_DB_PORT:-3306}:3306"
@@ -233,7 +293,7 @@ services:
       retries: 20
       start_period: 30s
 
-  warehouse_db:
+  db_warehouse:
     image: postgres:18-alpine
     ports:
       - "127.0.0.1:${WAREHOUSE_DB_PORT:-5433}:5432"
@@ -252,7 +312,7 @@ services:
       retries: 20
       start_period: 30s
 
-  payments_db:
+  db_payments:
     image: postgres:18-alpine
     ports:
       - "127.0.0.1:${PAYMENTS_DB_PORT:-5434}:5432"
@@ -287,12 +347,81 @@ services:
       - orders_broker_network
       - warehouse_broker_network
       - payments_broker_network
+      - broker_telemetry_network
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
       timeout: 5s
       retries: 20
       start_period: 30s
+
+  # Observability: the services push traces and logs to the collector. Each has its own
+  # telemetry network, so the collector does not connect the services to each other.
+
+  observability_collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    command: ["--config=/etc/otel-collector.yaml"]
+    restart: unless-stopped
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otel-collector.yaml:ro
+    networks:
+      - orders_telemetry_network
+      - warehouse_telemetry_network
+      - payments_telemetry_network
+      - broker_telemetry_network
+      - observability_network
+
+  # Traces
+  observability_tempo:
+    image: grafana/tempo:3.0.0
+    command: ["-config.file=/etc/tempo.yaml"]
+    restart: unless-stopped
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+    networks:
+      - observability_network
+
+  # Logs
+  observability_loki:
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    networks:
+      - observability_network
+
+  # Metrics
+  observability_prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-otlp-receiver
+    restart: unless-stopped
+    volumes:
+      - ./observability/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+    networks:
+      - observability_network
+
+  observability_grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-8005}:3000"
+    environment:
+      # No login on this local, loopback-only dashboard.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-grafana_secret}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/saga-overview.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - observability_network
 
 networks:
   orders_internal_network:
@@ -302,6 +431,13 @@ networks:
   warehouse_broker_network:
   payments_broker_network:
   web_ui_network:
+  orders_web_network:
+  payments_web_network:
+  orders_telemetry_network:
+  warehouse_telemetry_network:
+  payments_telemetry_network:
+  broker_telemetry_network:
+  observability_network:
 
 volumes:
   orders_db_data:
