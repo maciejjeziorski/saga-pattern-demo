@@ -1,0 +1,4 @@
+# Prometheus only stores what the OpenTelemetry Collector pushes to it.
+otlp:
+  promote_resource_attributes:
+    - service.name

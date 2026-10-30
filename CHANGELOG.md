@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-30
+
+### feat(monitoring): Add collector, Prometheus, Tempo and Grafana
+
+- Add the OpenTelemetry Collector configuration
+- Add the Prometheus and Tempo configurations
+- Provision Grafana data sources and the Saga overview dashboard
+
 ## 2026-10-29
 
 ### chore: Add CI, license and telemetry configuration
