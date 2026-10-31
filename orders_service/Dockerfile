@@ -7,4 +7,7 @@ RUN apk add --no-cache unzip \
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
+COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/saga-entrypoint
+
 WORKDIR /var/www/html
+ENTRYPOINT ["saga-entrypoint"]

@@ -10,8 +10,7 @@ final readonly class ProductLine
         public string $product,
         public int $count,
         public int $unitPriceCents,
-    ) {
-    }
+    ) {}
 
     /** @return array{product: string, count: int, unit_price: float} */
     public function toArray(): array

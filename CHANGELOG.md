@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-31
+
+### feat(orders): Add telemetry and refactor service
+
+- Trace HTTP requests and published and consumed events
+- Send logs to OpenTelemetry
+- Add an entrypoint that prepares a fresh clone
+- Remove unused Laravel models, migrations and configuration files
+- Update tests
+
 ## 2026-10-30
 
 ### feat(monitoring): Add collector, Prometheus, Tempo and Grafana

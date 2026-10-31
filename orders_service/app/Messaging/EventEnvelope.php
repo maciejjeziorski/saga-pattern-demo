@@ -2,6 +2,7 @@
 
 namespace App\Messaging;
 
+use App\Telemetry\Telemetry;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -20,13 +21,19 @@ final readonly class EventEnvelope
         public string $timestamp,
         public string $producer,
         public array $data,
-    ) {
-    }
+        // W3C trace context of whatever caused the event, so one trace follows an order.
+        public ?string $traceparent = null,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public static function create(string $eventType, string $orderId, string $producer, array $data = []): self
     {
-        return new self(self::uuid(), $eventType, $orderId, self::now(), $producer, $data);
+        return new self(self::uuid(), $eventType, $orderId, self::now(), $producer, $data, Telemetry::traceparent());
+    }
+
+    public function withTraceparent(?string $traceparent): self
+    {
+        return new self($this->eventId, $this->eventType, $this->orderId, $this->timestamp, $this->producer, $this->data, $traceparent);
     }
 
     /** UTC with microseconds and a fixed width, so timestamps also sort as strings. */
@@ -45,7 +52,7 @@ final readonly class EventEnvelope
             'timestamp' => $this->timestamp,
             'producer' => $this->producer,
             'data' => (object) $this->data,
-        ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES);
+        ] + ($this->traceparent === null ? [] : ['traceparent' => $this->traceparent]), JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES);
     }
 
     /** @throws InvalidArgumentException when the message does not follow the schema */
@@ -58,12 +65,12 @@ final readonly class EventEnvelope
         }
 
         foreach (['event_id', 'event_type', 'order_id', 'timestamp', 'producer'] as $field) {
-            if (!is_string($payload[$field] ?? null) || $payload[$field] === '') {
+            if (! is_string($payload[$field] ?? null) || $payload[$field] === '') {
                 throw new InvalidArgumentException("Message is missing the \"{$field}\" field.");
             }
         }
 
-        if (($payload['version'] ?? null) !== self::VERSION || !is_array($payload['data'] ?? null)) {
+        if (($payload['version'] ?? null) !== self::VERSION || ! is_array($payload['data'] ?? null)) {
             throw new InvalidArgumentException('Unsupported version or missing "data" object.');
         }
 
@@ -74,6 +81,7 @@ final readonly class EventEnvelope
             $payload['timestamp'],
             $payload['producer'],
             $payload['data'],
+            is_string($payload['traceparent'] ?? null) ? $payload['traceparent'] : null,
         );
     }
 
@@ -86,8 +94,8 @@ final readonly class EventEnvelope
     private static function uuid(): string
     {
         $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0F) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3F) | 0x80);
 
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }

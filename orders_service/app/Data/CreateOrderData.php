@@ -11,6 +11,5 @@ final readonly class CreateOrderData
         public array $products,
         public int $deliveryPriceCents,
         public int $totalPriceCents,
-    ) {
-    }
+    ) {}
 }

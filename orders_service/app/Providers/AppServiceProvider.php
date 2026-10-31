@@ -12,9 +12,4 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(Outbox::class, DatabaseOutbox::class);
     }
-
-    public function boot(): void
-    {
-        //
-    }
 }

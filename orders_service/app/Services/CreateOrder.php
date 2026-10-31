@@ -15,9 +15,7 @@ use Illuminate\Support\Facades\Log;
 
 final class CreateOrder
 {
-    public function __construct(private readonly Outbox $outbox)
-    {
-    }
+    public function __construct(private readonly Outbox $outbox) {}
 
     public function __invoke(CreateOrderData $data): Order
     {
