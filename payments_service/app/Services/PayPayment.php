@@ -20,8 +20,7 @@ final class PayPayment
     public function __construct(
         private readonly PaymentGateway $gateway,
         private readonly Outbox $outbox,
-    ) {
-    }
+    ) {}
 
     public function __invoke(string $paymentId, int $amountCents, PaymentMethod $method): PaymentAttempt
     {

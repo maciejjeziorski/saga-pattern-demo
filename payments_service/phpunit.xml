@@ -19,6 +19,7 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="OTEL_EXPORTER_OTLP_ENDPOINT" value="" force="true"/>
         <server name="LOG_CHANNEL" value="null"/>
         <env name="LOG_CHANNEL" value="null" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

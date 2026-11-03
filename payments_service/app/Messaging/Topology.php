@@ -15,7 +15,9 @@ use PhpAmqpLib\Wire\AMQPTable;
 final class Topology
 {
     public const EXCHANGE = 'saga.events';
+
     public const DEAD_LETTER_EXCHANGE = 'saga.dlx';
+
     private const RETRY_DELAY_MS = 3000;
 
     private const BINDINGS = [

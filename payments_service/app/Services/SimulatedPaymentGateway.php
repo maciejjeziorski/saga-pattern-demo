@@ -6,9 +6,7 @@ use App\Enums\PaymentMethod;
 
 final class SimulatedPaymentGateway implements PaymentGateway
 {
-    public function __construct(private readonly int $successRate)
-    {
-    }
+    public function __construct(private readonly int $successRate) {}
 
     public function charge(int $amountCents, PaymentMethod $method): ?string
     {

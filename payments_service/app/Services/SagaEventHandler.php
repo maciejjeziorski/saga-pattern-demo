@@ -21,13 +21,12 @@ final class SagaEventHandler implements EventHandler
     public function __construct(
         private readonly Outbox $outbox,
         private readonly ProcessedEvents $processed,
-    ) {
-    }
+    ) {}
 
     public function handle(EventEnvelope $event): void
     {
         DB::transaction(function () use ($event): void {
-            if (!$this->processed->claim($event->eventId)) {
+            if (! $this->processed->claim($event->eventId)) {
                 Log::info('Duplicate event ignored', $event->logContext());
 
                 return;

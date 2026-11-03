@@ -15,9 +15,4 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(Outbox::class, DatabaseOutbox::class);
         $this->app->bind(PaymentGateway::class, fn () => new SimulatedPaymentGateway(config('saga.success_rate')));
     }
-
-    public function boot(): void
-    {
-        //
-    }
 }

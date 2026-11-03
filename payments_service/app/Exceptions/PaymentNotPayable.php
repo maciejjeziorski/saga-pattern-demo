@@ -3,10 +3,12 @@
 namespace App\Exceptions;
 
 use App\Enums\PaymentStatus;
+use Illuminate\Contracts\Debug\ShouldntReport;
 use Illuminate\Http\JsonResponse;
 use RuntimeException;
 
-class PaymentNotPayable extends RuntimeException
+/** An expected answer to a client (409), so it is not logged as an error. */
+class PaymentNotPayable extends RuntimeException implements ShouldntReport
 {
     public function __construct(private readonly PaymentStatus $status)
     {
@@ -21,5 +23,4 @@ class PaymentNotPayable extends RuntimeException
     {
         return new JsonResponse(['message' => $this->getMessage(), 'status' => $this->status->value], 409);
     }
-
 }
