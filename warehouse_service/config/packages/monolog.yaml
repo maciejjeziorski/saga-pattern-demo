@@ -8,9 +8,15 @@ monolog:
             path: php://stderr
             level: info
             channels: ["!event", "!doctrine", "!console", "!deprecation", "!request"]
+        otel:
+            type: service
+            id: app.otel_log_handler
+            channels: ["!event", "!doctrine", "!console", "!deprecation", "!request"]
 
 when@test:
     monolog:
         handlers:
             main:
+                type: 'null'
+            otel:
                 type: 'null'

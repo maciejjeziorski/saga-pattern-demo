@@ -13,4 +13,10 @@ final class HomeController extends AbstractController
     {
         return $this->render('home.html.twig');
     }
+
+    #[Route('/up', name: 'health', methods: ['GET'])]
+    public function health(): Response
+    {
+        return new Response('OK');
+    }
 }

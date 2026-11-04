@@ -11,6 +11,7 @@
          cacheDirectory=".phpunit.cache"
 >
     <php>
+        <env name="OTEL_EXPORTER_OTLP_ENDPOINT" value="" force="true"/>
         <ini name="display_errors" value="1" />
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />

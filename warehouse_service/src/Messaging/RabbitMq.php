@@ -14,7 +14,7 @@ final class RabbitMq
     {
         $parts = parse_url($url);
 
-        if ($parts === false || !isset($parts['host'])) {
+        if ($parts === false || ! isset($parts['host'])) {
             throw new InvalidArgumentException('RABBITMQ_URL is not a valid AMQP URL.');
         }
 

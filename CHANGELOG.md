@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-04
+
+### feat(warehouse): Add telemetry and refactor service
+
+- Trace HTTP requests and published and consumed events
+- Send logs to OpenTelemetry
+- Add an entrypoint that prepares a fresh clone
+- Add a load test product with practically unlimited stock
+
 ## 2026-11-03
 
 ### feat(payments): Add telemetry and refactor service

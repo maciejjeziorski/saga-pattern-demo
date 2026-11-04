@@ -19,7 +19,11 @@ final class StockRepository
      */
     public function reserve(ReservationItems $items): ?string
     {
-        foreach ($items->quantities as $product => $quantity) {
+        // Rows are always locked in the same order, so concurrent reservations cannot deadlock.
+        $quantities = $items->quantities;
+        ksort($quantities);
+
+        foreach ($quantities as $product => $quantity) {
             $available = $this->db->fetchOne('SELECT available FROM stock WHERE product = ? FOR UPDATE', [$product]);
 
             if ($available === false) {
@@ -31,7 +35,7 @@ final class StockRepository
             }
         }
 
-        foreach ($items->quantities as $product => $quantity) {
+        foreach ($quantities as $product => $quantity) {
             $this->move($product, available: -$quantity, reserved: $quantity);
         }
 
@@ -41,6 +45,8 @@ final class StockRepository
     /** @param array<string, int> $quantities */
     public function release(array $quantities): void
     {
+        ksort($quantities);
+
         foreach ($quantities as $product => $quantity) {
             $this->move((string) $product, available: $quantity, reserved: -$quantity);
         }
@@ -49,6 +55,8 @@ final class StockRepository
     /** @param array<string, int> $quantities */
     public function ship(array $quantities): void
     {
+        ksort($quantities);
+
         foreach ($quantities as $product => $quantity) {
             $this->move((string) $product, available: 0, reserved: -$quantity);
         }

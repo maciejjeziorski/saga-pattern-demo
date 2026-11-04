@@ -19,9 +19,16 @@ services:
     App\:
         resource: '../src/'
         # Framework-independent classes shared by all services; the command builds what it needs.
-        exclude: '../src/Messaging/'
+        exclude:
+            - '../src/Messaging/'
+            - '../src/Telemetry/Telemetry.php'
 
     App\Messaging\Outbox: '@App\Infrastructure\DbalOutbox'
+
+    # Sends log records to Grafana through the OpenTelemetry Collector (see monolog.yaml).
+    app.otel_log_handler:
+        class: Monolog\Handler\HandlerInterface
+        factory: ['App\Telemetry\Telemetry', 'logHandler']
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
