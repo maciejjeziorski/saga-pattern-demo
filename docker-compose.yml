@@ -25,7 +25,7 @@ services:
       # Requests served at the same time.
       PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
       OTEL_SERVICE_NAME: orders_service
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
       DB_CONNECTION: mysql
       DB_HOST: db_orders
       DB_PORT: 3306
@@ -72,7 +72,7 @@ services:
       # Requests served at the same time.
       PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
       OTEL_SERVICE_NAME: warehouse_service
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
       DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@db_warehouse:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
     networks:
@@ -111,7 +111,7 @@ services:
       # Requests served at the same time.
       PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
       OTEL_SERVICE_NAME: payments_service
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
       DB_CONNECTION: pgsql
       DB_HOST: db_payments
       DB_PORT: 5432
@@ -183,8 +183,11 @@ services:
       - ./orders_service:/var/www/html
     environment:
       HOME: /tmp
+      # Seconds before an unconfirmed or an unpaid order is cancelled.
+      ORDER_CREATION_TIMEOUT: ${ORDER_CREATION_TIMEOUT:-30}
+      PAYMENT_TIMEOUT: ${PAYMENT_TIMEOUT:-60}
       OTEL_SERVICE_NAME: orders_worker
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
       DB_CONNECTION: mysql
       DB_HOST: db_orders
       DB_PORT: 3306
@@ -218,8 +221,10 @@ services:
       - ./warehouse_service:/var/www/html
     environment:
       HOME: /tmp
+      # Chance, in percent, that paid-for products turn out to be unavailable.
+      PRODUCT_UNAVAILABLE_RATE: ${PRODUCT_UNAVAILABLE_RATE:-5}
       OTEL_SERVICE_NAME: warehouse_worker
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
       DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@db_warehouse:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
     networks:
@@ -246,7 +251,7 @@ services:
     environment:
       HOME: /tmp
       OTEL_SERVICE_NAME: payments_worker
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
       DB_CONNECTION: pgsql
       DB_HOST: db_payments
       DB_PORT: 5432
@@ -364,12 +369,17 @@ services:
     restart: unless-stopped
     volumes:
       - ./observability/otel-collector.yaml:/etc/otel-collector.yaml:ro
+    # The services use the hyphenated alias: PHP's URL validation rejects underscores in host
+    # names, and the OpenTelemetry SDK then turns telemetry off.
     networks:
-      - orders_telemetry_network
-      - warehouse_telemetry_network
-      - payments_telemetry_network
-      - broker_telemetry_network
-      - observability_network
+      orders_telemetry_network:
+        aliases: [observability-collector]
+      warehouse_telemetry_network:
+        aliases: [observability-collector]
+      payments_telemetry_network:
+        aliases: [observability-collector]
+      broker_telemetry_network:
+      observability_network:
 
   # Traces
   observability_tempo:

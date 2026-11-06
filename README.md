@@ -75,9 +75,9 @@ Telemetry is not free. In an 800-order comparison, disabling it raised throughpu
 
 ## Current status
 
-**Done:** the order saga with idempotent consumers, retries and dead-letter queues; observability; load testing; tests and CI.
+**Done:** the order saga with idempotent consumers, retries and dead-letter queues; compensation, including refunds; timeouts for unconfirmed and unpaid orders; observability; load testing; tests and CI.
 
-**Not done:** authentication; alerting on dead-lettered messages; refunds; automated tests for the worker's retry, dead-letter and reconnect paths. The CI workflow has not yet run on GitHub.
+**Not done:** authentication; alerting on dead-lettered messages; automated tests for the worker's retry, dead-letter and reconnect paths. The CI workflow has not yet run on GitHub.
 
 ## Services
 
@@ -113,7 +113,7 @@ Each service runs two containers from one image: `<name>_service` serves HTTP, a
 
 ## Web UI
 
-<http://localhost:8000> has three sections: create an order, read its details and pay for it. The order ID, payment ID and amount are filled in from the responses. Right after creating an order, the payment ID may not be there yet; get the details again.
+<http://localhost:8000> has three pages, linked in the menu. **Orders** has three sections: create an order (the form starts with random data, and **Clear** generates a new set), read its details and pay for it; the order ID, payment ID and amount are filled in from the responses. **Open orders** (`/open`) is a live preview of the orders and payments in progress. It starts paused: press the play icon to load it (it turns into pause), and type the refresh interval in seconds next to it (arrow keys step through the allowed values), from 0.1 s to 60 s (0.1 s steps up to 1 s, 1 s steps up to 10 s, then 5 s steps; 1 s by default). Each table shows at most 20 rows by default; a limit selector under it offers 5, 10, 20, 50 or 100. It lists only `CREATED` or `PENDING` work, with the time left before cancellation; finished orders, paid or failed, are not shown. **Load test** (`/load`) runs the load test. Right after creating an order, the payment ID may not be there yet; get the details again.
 
 On this page the browser calls `orders_service` and `payments_service` directly, which allow its origin through `config/cors.php`. The load test runs inside the `app_web_ui` container and calls them over their `_web_network`s.
 
@@ -143,6 +143,8 @@ curl -X POST http://127.0.0.1:8003/payments/PAYMENT_ID/pay -H 'Content-Type: app
 |---|---|
 | `POST /orders/create` | 201 with the order; 422 for invalid input, including a `total_price` that is not the sum of the lines plus delivery |
 | `GET /orders/{id}` | 200; 404 |
+| `GET /orders?limit=N` | 200 with the newest N (1 to 100, default 100) orders that are `CREATED` or `PENDING`, and their `total` |
+| `GET /payments?limit=N` | 200 with the newest N (1 to 100, default 100) payments that are `CREATED` or `PENDING`, and their `total` |
 | `POST /payments/{id}/pay` | 200 accepted; 402 declined (can be retried); 404; 409 not payable now; 422 wrong amount or method |
 
 Payment methods: `card`, `blik`, `bank_transfer`. Order statuses: `CREATED`, `PENDING`, `PAID`, `FAILED`.
@@ -170,23 +172,74 @@ Every message is JSON with this envelope:
 |---|---|---|---|
 | `OrderCreated` | orders | warehouse, payments | `customer_name`, `customer_email`, `products`, `delivery_price`, `total_price` |
 | `OrderPending` | orders | payments | `payment_id` |
-| `OrderFailed` | orders | warehouse, payments | `reason` |
+| `OrderFailed` | orders | warehouse, payments (a paid payment is refunded) | `reason` |
 | `ProductsReservationConfirmed` | warehouse | orders | `products` (quantity by name) |
 | `ProductsReservationFailed` | warehouse | orders | `reason` |
 | `ProductsReservationCanceled` | warehouse | orders (logged) | `products` |
 | `ProductsReservationShipped` | warehouse | orders (logged) | `products` |
+| `ProductsReservationUnavailable` | warehouse | orders | `products`, `reason` |
 | `PaymentCreated` | payments | orders | `payment_id`, `amount`, `payment_url` |
 | `PaymentFailed` | payments | orders | `reason` |
 | `PaymentCanceled` | payments | orders (logged) | `payment_id` |
 | `PaymentAccepted` | payments | orders, warehouse | `payment_id`, `amount`, `payment_method`, `attempted_at` |
 | `PaymentRejected` | payments | orders | as above, plus `failure_reason` |
+| `PaymentRefunded` | payments | orders (logged) | `payment_id`, `amount`, `reason` |
 
 ### Flow
+
+```mermaid
+flowchart TD
+    START([POST /orders/create]) --> OC
+
+    OC["orders: order CREATED<br/>emits OrderCreated"]
+    OC --> W["warehouse: reserve stock"]
+    OC --> P["payments: create payment"]
+
+    W -->|enough stock| WOK[ProductsReservationConfirmed]
+    W -->|unknown product / no stock| WKO[ProductsReservationFailed]
+    P -->|created| POK["PaymentCreated<br/>payment_url"]
+    P -->|amount above limit| PKO[PaymentFailed]
+
+    WOK & POK --> OP["orders: both confirmed<br/>order PENDING<br/>emits OrderPending"]
+    WKO & PKO --> OF["orders: order FAILED<br/>emits OrderFailed"]
+
+    OP --> PAYABLE["payments: payment is payable"]
+    OF --> REL["warehouse: reservation canceled<br/>payments: payment canceled"]
+    REL --> RC[ProductsReservationCanceled<br/>PaymentCanceled]
+
+    PAYABLE --> PAY([POST /payments/id/pay])
+    PAY -->|accepted| PA[PaymentAccepted]
+    PAY -->|declined| PR[PaymentRejected]
+
+    PA --> SHIP{"warehouse:<br/>products still available?"}
+    SHIP -->|yes, about 95%| SH[ProductsReservationShipped]
+    SH --> PAID["orders: order PAID"]
+    SHIP -->|no, about 5%| UN[ProductsReservationUnavailable]
+    UN --> OF
+    OF --> REF["payments: paid payment refunded<br/>emits PaymentRefunded"]
+
+    PR --> RETRY["orders: stays PENDING<br/>payment can be retried"]
+    RETRY -.-> PAY
+
+    T1(["timeout: CREATED too long<br/>default 30 s"]) -.-> OF
+    T2(["timeout: PENDING unpaid<br/>default 60 s"]) -.-> OF
+```
 
 1. `orders_service` stores the order as `CREATED` and emits `OrderCreated`.
 2. The warehouse reserves stock and payments creates a payment, independently.
 3. With both confirmations, in either order, the order becomes `PENDING` and `OrderPending` makes the payment payable. With either failure it becomes `FAILED`, and `OrderFailed` releases the reservation and cancels the payment.
-4. `PaymentAccepted` makes the order `PAID` and the reservation shipped. `PaymentRejected` leaves it `PENDING`.
+4. `PaymentAccepted` makes the warehouse ship the reservation, and the order `PAID`. `PaymentRejected` leaves it `PENDING`.
+5. With a small chance (`PRODUCT_UNAVAILABLE_RATE`, 5% by default) the paid-for products turn out to be lost or broken. The warehouse writes them off and emits `ProductsReservationUnavailable`. The order becomes `FAILED`, and `OrderFailed` makes payments refund the payment (`PaymentRefunded`).
+6. Timeouts: the orders worker checks about once a second. An order still `CREATED` after `ORDER_CREATION_TIMEOUT` seconds (30), or still `PENDING` after `PAYMENT_TIMEOUT` seconds (60), becomes `FAILED` and emits `OrderFailed`, so the other services compensate. A late reply does not revive it. Payments cancels an unpaid payment, and refunds one that was paid just before the order was cancelled.
+
+A cancelled order has the status `FAILED`; its `failure_reason` says why.
+
+| Step | Compensation |
+|---|---|
+| Stock reserved | `OrderFailed` releases it (`ProductsReservationCanceled`) |
+| Payment created | `OrderFailed` cancels it (`PaymentCanceled`) |
+| Payment accepted | `OrderFailed` refunds it (`PaymentRefunded`) |
+| Products shipped | None: shipping is the point of no return |
 
 ### Delivery
 
@@ -266,6 +319,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the tests, the code style check
 | `orders_service`, `payments_service` | `DB_*`, `LOG_CHANNEL`, `LOG_STACK` |
 | `warehouse_service` | `DATABASE_URL` |
 | `payments_service`, `payments_worker` | `PAYMENTS_PUBLIC_URL`, `PAYMENT_MAX_AMOUNT`, `PAYMENT_SUCCESS_RATE` |
+| `worker_orders` | `ORDER_CREATION_TIMEOUT`, `PAYMENT_TIMEOUT` (seconds) |
+| `worker_warehouse` | `PRODUCT_UNAVAILABLE_RATE` (percent) |
 
 Host ports and the other values you can change are listed in `.env.example`.
 
@@ -328,4 +383,3 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 - Add authentication and rate limiting before exposing any endpoint.
 - Decide who watches the dead-letter queues and how messages are replayed.
 - Delete old rows from `outbox_messages` and `processed_events`.
-- Decide whether orders that stay in `CREATED` or `PENDING` should expire and release their stock.

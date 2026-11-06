@@ -2,6 +2,13 @@
 
 ## 2026-11-06
 
+### chore: Configure and document saga timeouts and compensation
+
+- Add settings for order timeouts and the product unavailability rate
+- Use a hyphenated host alias for the telemetry collector
+- Document the compensation steps, timeouts, refunds and new events
+- Add a saga flow diagram
+
 ### feat(web): Add load testing page
 
 - Add the load test runner
