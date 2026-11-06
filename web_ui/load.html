@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saga Shop - Load test</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; padding: 32px 16px; font: 15px/1.5 system-ui, sans-serif; color: #e5e7eb;
+         background: radial-gradient(60rem 40rem at 0% 0%, #312e81, transparent 70%), #0b1020; }
+  main { max-width: 680px; margin: 0 auto; display: grid; gap: 20px; }
+  h1 { font-size: 2rem; }
+  section { padding: 24px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
+  h2 { font-size: 1.1rem; margin-bottom: 14px; }
+  form { display: grid; gap: 12px; }
+  label { display: grid; gap: 4px; font-size: .8rem; color: #94a3b8; }
+  input, select { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid #334155; background: #0f172a; color: inherit; font: inherit; }
+  input[readonly] { color: #94a3b8; }
+  button { padding: 10px 16px; border: 0; border-radius: 9px; background: #818cf8; color: #0b1020; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.ghost { background: transparent; color: #c7d2fe; border: 1px solid #475569; }
+  .line { display: grid; grid-template-columns: 1fr 80px 110px auto; gap: 8px; align-items: end; }
+  pre { margin-top: 14px; padding: 12px; border-radius: 9px; background: #020617; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre:empty { display: none; }
+  pre.ok { border-left: 3px solid #34d399; }
+  pre.error { border-left: 3px solid #fb7185; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  @media (max-width: 520px) { .line { grid-template-columns: 1fr 1fr; } }
+  nav { display: flex; gap: 16px; flex-wrap: wrap; }
+  nav a { color: #c7d2fe; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid #1e293b; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #94a3b8; font-weight: 500; }
+  progress { width: 100%; accent-color: #818cf8; }
+  .check { display: flex; gap: 8px; align-items: center; }
+  .check input { width: auto; }
+  .actions { display: flex; gap: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Load test</h1></header>
+  <nav><a href="/">Orders</a> <a href="/load">Load test</a> <a id="grafana" target="_blank" rel="noopener">Observability &#8599;</a></nav>
+
+  <section>
+    <h2>Settings</h2>
+    <form id="settings">
+      <label>Orders <input name="orders" type="number" min="1" max="100000" required value="200"></label>
+      <label>Concurrent customers <input name="concurrency" type="number" min="1" max="200" required value="20"></label>
+      <label>Orders with an unknown product, % <input name="out_of_stock_percent" type="number" min="0" max="100" required value="5"></label>
+      <label>Orders over the payment limit, % <input name="over_limit_percent" type="number" min="0" max="100" required value="5"></label>
+      <label>Seconds to wait for each step <input name="saga_timeout" type="number" min="1" max="600" required value="60"></label>
+      <label class="check"><input name="pay" type="checkbox" checked> Pay for the orders</label>
+      <div class="actions">
+        <button id="start">Start</button>
+        <button type="button" class="ghost" id="stop" disabled>Stop</button>
+      </div>
+    </form>
+    <pre id="message" class="error" aria-live="polite"></pre>
+  </section>
+
+  <section id="results" hidden>
+    <h2 id="state"></h2>
+    <progress id="progress"></progress>
+    <p id="summary"></p>
+    <table id="outcomes"></table>
+    <table id="latency"></table>
+    <table id="statuses"></table>
+    <pre id="problems" class="error"></pre>
+  </section>
+</main>
+
+<script>
+const config = __CONFIG__;
+document.querySelector("#grafana").href = config.grafana;
+const $ = selector => document.querySelector(selector);
+const form = $("#settings");
+
+// Cells are set with textContent, so nothing from a response is read as HTML.
+function table(element, header, rows) {
+  element.replaceChildren(...[header, ...rows].map((cells, index) => {
+    const row = document.createElement("tr");
+    row.append(...cells.map(value => Object.assign(document.createElement(index ? "td" : "th"), { textContent: value })));
+    return row;
+  }));
+}
+
+function show(report) {
+  $("#start").disabled = !!report?.running;
+  $("#stop").disabled = !report?.running;
+  $("#results").hidden = !report;
+  if (!report) return;
+  $("#state").textContent = report.running ? "Running" : "Finished";
+  $("#progress").max = report.settings.orders;
+  $("#progress").value = report.orders_finished;
+  $("#summary").textContent = `${report.orders_finished} of ${report.settings.orders} orders in ${report.seconds} s `
+    + `(${report.orders_per_second} orders/s, ${report.requests} requests, ${report.requests_per_second} requests/s)`;
+  table($("#outcomes"), ["Order outcome", "Orders"], Object.entries(report.outcomes));
+  table($("#latency"), ["Duration, ms", "Count", "p50", "p95", "p99", "max"],
+    Object.entries(report.latency_ms).map(([name, l]) => [name, l.count, l.p50, l.p95, l.p99, l.max]));
+  table($("#statuses"), ["Response", "Count"], Object.entries(report.statuses));
+  $("#problems").textContent = report.problems.join("\n");
+}
+
+async function call(path, body) {
+  const response = await fetch(path, body && {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+async function run(action) {
+  try {
+    show(await action());
+    $("#message").textContent = "";
+  } catch (error) {
+    $("#message").textContent = error.message;
+  }
+}
+
+form.onsubmit = event => {
+  event.preventDefault();
+  const number = name => Number(form.elements[name].value);
+  run(() => call("/load/start", {
+    orders: number("orders"),
+    concurrency: number("concurrency"),
+    out_of_stock_percent: number("out_of_stock_percent"),
+    over_limit_percent: number("over_limit_percent"),
+    saga_timeout: number("saga_timeout"),
+    pay: form.elements.pay.checked,
+  }));
+};
+$("#stop").onclick = () => run(() => call("/load/stop", {}));
+
+async function poll() {
+  await run(() => call("/load/status"));
+  setTimeout(poll, 1000);
+}
+poll();
+</script>
+</body>
+</html>

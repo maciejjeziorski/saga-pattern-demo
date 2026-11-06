@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-06
+
+### feat(web): Add load testing page
+
+- Add the load test runner
+- Add a page to start, stop and follow a load test
+- Link the pages with a navigation bar
+
 ## 2026-11-04
 
 ### feat(warehouse): Add telemetry and refactor service
