@@ -102,6 +102,105 @@ class OrderSagaTest extends TestCase
             ->assertJsonPath('last_payment_attempt.payment_method', 'blik');
     }
 
+    private function pending(): string
+    {
+        $id = $this->createOrder();
+        $this->receive(EventType::PRODUCTS_RESERVATION_CONFIRMED, $id);
+        $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
+
+        return $id;
+    }
+
+    public function test_unavailable_products_cancel_a_paid_order(): void
+    {
+        $id = $this->pending();
+        $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'card']);
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'PAID');
+
+        $event = $this->receive(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']);
+        $this->receive($event->eventType, $id, event: $event); // redelivery
+        $this->receive(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']); // duplicate failure
+
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
+        $this->assertSame(
+            [EventType::ORDER_CREATED, EventType::ORDER_PENDING, EventType::ORDER_FAILED],
+            $this->emitted(),
+        );
+    }
+
+    public function test_unavailable_products_arriving_before_the_payment_event_still_fail_the_order(): void
+    {
+        $id = $this->pending();
+        $this->receive(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']);
+        $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'card']);
+
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
+        $this->assertSame(1, array_count_values($this->emitted())[EventType::ORDER_FAILED]);
+    }
+
+    public function test_an_order_not_confirmed_in_time_is_cancelled(): void
+    {
+        config(['saga.creation_timeout' => 30]);
+        $id = $this->createOrder();
+
+        $this->travel(31)->seconds();
+        app(SagaEventHandler::class)->expireOverdue();
+        app(SagaEventHandler::class)->expireOverdue();
+
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
+        $this->assertSame(1, array_count_values($this->emitted())[EventType::ORDER_FAILED]);
+
+        // A reply that arrives after the timeout does not revive the order.
+        $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
+        
+    }
+
+    public function test_an_order_is_not_cancelled_before_the_creation_timeout(): void
+    {
+        config(['saga.creation_timeout' => 30]);
+        $id = $this->createOrder();
+
+        $this->travel(29)->seconds();
+        app(SagaEventHandler::class)->expireOverdue();
+
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'CREATED');
+    }
+
+    public function test_an_unpaid_order_is_cancelled_after_the_payment_timeout_but_a_paid_one_is_not(): void
+    {
+        config(['saga.creation_timeout' => 1000, 'saga.payment_timeout' => 60]);
+        $unpaid = $this->pending();
+        $paid = $this->pending();
+        $this->receive(EventType::PAYMENT_ACCEPTED, $paid, ['payment_method' => 'card']);
+
+        $this->travel(59)->seconds();
+        app(SagaEventHandler::class)->expireOverdue();
+        $this->getJson("/orders/{$unpaid}")->assertJsonPath('status', 'PENDING');
+
+        $this->travel(2)->seconds();
+        app(SagaEventHandler::class)->expireOverdue();
+        $this->getJson("/orders/{$unpaid}")->assertJsonPath('status', 'FAILED');
+        $this->getJson("/orders/{$paid}")->assertJsonPath('status', 'PAID');
+    }
+
+    public function test_the_list_shows_only_orders_in_progress(): void
+    {
+        $created = $this->createOrder();
+        $pending = $this->pending();
+        $paid = $this->pending();
+        $this->receive(EventType::PAYMENT_ACCEPTED, $paid, ['payment_method' => 'card']);
+        $failed = $this->createOrder();
+        $this->receive(EventType::PAYMENT_FAILED, $failed, ['reason' => 'too large']);
+
+        $response = $this->getJson('/orders')->assertOk();
+
+        $this->assertEqualsCanonicalizing([$created, $pending], $response->json('data.*.order_id'));
+        $this->assertNotNull($response->json('data.0.expires_at'));
+
+        $this->getJson('/orders?limit=1')->assertJsonCount(1, 'data')->assertJsonPath('total', 2);
+    }
+
     public function test_it_rejects_a_wrong_total(): void
     {
         $this->postJson('/orders/create', [

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-07
+
+### feat(orders): Add order timeouts and open order listing
+
+- Cancel orders that exceed the creation or payment timeout
+- Add an endpoint listing open orders
+- Handle unavailable products
+- Run periodic tasks in the worker
+- Add tests
+
 ## 2026-11-06
 
 ### chore: Configure and document saga timeouts and compensation

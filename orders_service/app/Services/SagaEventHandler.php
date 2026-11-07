@@ -42,10 +42,40 @@ final class SagaEventHandler implements EventHandler
                 EventType::PAYMENT_FAILED => $this->fail($order, $event),
                 EventType::PAYMENT_ACCEPTED => $this->paymentAccepted($order, $event),
                 EventType::PAYMENT_REJECTED => $this->paymentRejected($order, $event),
-                // Confirmations of compensation and shipping need no state change.
+                EventType::PRODUCTS_RESERVATION_UNAVAILABLE => $this->productsUnavailable($order, $event),
+                // Confirmations of compensation, shipping and refunds need no state change.
                 default => Log::info("Noted {$event->eventType}", $event->logContext()),
             };
         });
+    }
+
+    /**
+     * Cancels the orders that waited too long: still CREATED after the creation timeout, or
+     * still PENDING after the payment timeout. Called regularly by the worker.
+     */
+    public function expireOverdue(): void
+    {
+        $limits = [
+            [OrderStatus::Created, 'created_at', (int) config('saga.creation_timeout'),
+                'Timeout: the stock and the payment were not confirmed in time'],
+            [OrderStatus::Pending, 'pending_at', (int) config('saga.payment_timeout'),
+                'Timeout: the payment was not made in time'],
+        ];
+
+        foreach ($limits as [$status, $column, $seconds, $reason]) {
+            $ids = Order::where('status', $status)->where($column, '<=', now()->subSeconds($seconds))->limit(100)->pluck('id');
+
+            foreach ($ids as $id) {
+                DB::transaction(function () use ($id, $status, $reason): void {
+                    // The order may have moved on since it was selected.
+                    $order = Order::lockForUpdate()->find($id);
+
+                    if ($order !== null && $order->status === $status) {
+                        $this->markFailed($order, $reason);
+                    }
+                });
+            }
+        }
     }
 
     public function giveUp(EventEnvelope $event, Throwable $reason): void
@@ -92,6 +122,7 @@ final class SagaEventHandler implements EventHandler
         }
 
         $order->status = OrderStatus::Pending;
+        $order->pending_at = now();
         $order->save();
 
         $this->emit(EventType::ORDER_PENDING, $order, ['payment_id' => $order->payment_id]);
@@ -107,8 +138,27 @@ final class SagaEventHandler implements EventHandler
             return;
         }
 
+        $this->markFailed($order, $event->eventType.': '.($event->data['reason'] ?? 'unknown'));
+    }
+
+    /** The goods are gone after the order was paid, or is about to be: cancel it, which also refunds the payment. */
+    private function productsUnavailable(Order $order, EventEnvelope $event): void
+    {
+        if ($order->status === OrderStatus::Failed) {
+            $this->ignore($order, $event);
+
+            return;
+        }
+
+        $this->markFailed($order, $event->eventType.': '.($event->data['reason'] ?? 'unknown'));
+    }
+
+    /** The one place where an order fails: OrderFailed makes the other services compensate. */
+    private function markFailed(Order $order, string $reason): void
+    {
+        $order->pending_at = null;
         $order->status = OrderStatus::Failed;
-        $order->failure_reason = mb_substr($event->eventType.': '.($event->data['reason'] ?? 'unknown'), 0, 255);
+        $order->failure_reason = mb_substr($reason, 0, 255);
         $order->save();
 
         $this->emit(EventType::ORDER_FAILED, $order, ['reason' => $order->failure_reason]);
@@ -120,7 +170,8 @@ final class SagaEventHandler implements EventHandler
         $this->recordAttempt($order, $event, true);
 
         if ($order->status === OrderStatus::Failed) {
-            Log::critical('Payment accepted for a FAILED order: refund required', $event->logContext());
+            // The order failed first, so OrderFailed makes the payments service refund this payment.
+            Log::warning('Payment accepted for a FAILED order: it will be refunded', $event->logContext());
         } else {
             $order->status = OrderStatus::Paid;
             Log::info('Order is now PAID', ['order_id' => $order->id]);

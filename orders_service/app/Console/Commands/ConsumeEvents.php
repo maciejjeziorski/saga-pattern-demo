@@ -24,6 +24,7 @@ final class ConsumeEvents extends Command
             $handler,
             Log::channel(),
             fn () => DB::disconnect(),
+            fn () => $handler->expireOverdue(),
         ))->run();
     }
 }

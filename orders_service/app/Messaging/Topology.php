@@ -26,11 +26,13 @@ final class Topology
             EventType::PRODUCTS_RESERVATION_FAILED,
             EventType::PRODUCTS_RESERVATION_CANCELED,
             EventType::PRODUCTS_RESERVATION_SHIPPED,
+            EventType::PRODUCTS_RESERVATION_UNAVAILABLE,
             EventType::PAYMENT_CREATED,
             EventType::PAYMENT_FAILED,
             EventType::PAYMENT_CANCELED,
             EventType::PAYMENT_ACCEPTED,
             EventType::PAYMENT_REJECTED,
+            EventType::PAYMENT_REFUNDED,
         ],
         'warehouse_service' => [
             EventType::ORDER_CREATED,

@@ -13,6 +13,16 @@ class OrderResource extends JsonResource
 {
     public static $wrap = null;
 
+    /** When the order is cancelled if it makes no progress; null once it is finished. */
+    private function expiresAt(): ?string
+    {
+        return match ($this->status) {
+            OrderStatus::Created => $this->created_at->copy()->addSeconds((int) config('saga.creation_timeout'))->toIso8601String(),
+            OrderStatus::Pending => $this->pending_at?->copy()->addSeconds((int) config('saga.payment_timeout'))->toIso8601String(),
+            default => null,
+        };
+    }
+
     public function toArray(Request $request): array
     {
         return [
@@ -35,6 +45,7 @@ class OrderResource extends JsonResource
                 'failure_reason' => $this->last_payment_failure_reason,
             ],
             'failure_reason' => $this->failure_reason,
+            'expires_at' => $this->expiresAt(),
             'created_at' => $this->created_at->toIso8601String(),
             'updated_at' => $this->updated_at->toIso8601String(),
         ];
