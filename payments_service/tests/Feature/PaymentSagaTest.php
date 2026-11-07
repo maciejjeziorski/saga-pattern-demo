@@ -75,6 +75,38 @@ class PaymentSagaTest extends TestCase
         $this->assertSame([EventType::PAYMENT_CREATED, EventType::PAYMENT_CANCELED], $this->emitted());
     }
 
+    public function test_order_failed_after_a_payment_refunds_it_once(): void
+    {
+        $this->gateway(null);
+        $this->receive(EventType::ORDER_CREATED, ['total_price' => 49.98]);
+        $this->receive(EventType::ORDER_PENDING);
+        $this->pay()->assertOk();
+
+        $this->receive(EventType::ORDER_FAILED, ['reason' => 'broken']);
+        $this->receive(EventType::ORDER_FAILED, ['reason' => 'broken']);
+
+        $this->assertSame('REFUNDED', Payment::sole()->status->value);
+        $this->pay()->assertConflict();
+        $this->assertSame(
+            [EventType::PAYMENT_CREATED, EventType::PAYMENT_ACCEPTED, EventType::PAYMENT_REFUNDED],
+            $this->emitted(),
+        );
+    }
+
+    public function test_the_list_shows_only_payments_in_progress(): void
+    {
+        $this->gateway(null);
+        $this->receive(EventType::ORDER_CREATED, ['total_price' => 49.98]);
+        $this->getJson('/payments')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.status', 'CREATED');
+
+        $this->receive(EventType::ORDER_PENDING);
+        $this->getJson('/payments')->assertJsonPath('data.0.status', 'PENDING');
+        $this->getJson('/payments?limit=1')->assertJsonCount(1, 'data')->assertJsonPath('total', 1);
+
+        $this->pay()->assertOk();
+        $this->getJson('/payments')->assertJsonCount(0, 'data');
+    }
+
     public function test_order_failed_arriving_first_prevents_a_payment(): void
     {
         $this->receive(EventType::ORDER_FAILED);

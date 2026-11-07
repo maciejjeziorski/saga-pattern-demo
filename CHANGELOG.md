@@ -2,6 +2,14 @@
 
 ## 2026-11-07
 
+### feat(payments): Add refunds and open payment listing
+
+- Refund paid payments when the order fails
+- Add an endpoint listing open payments
+- Add the new event types
+- Support periodic tasks in the worker
+- Add tests
+
 ### feat(orders): Add order timeouts and open order listing
 
 - Cancel orders that exceed the creation or payment timeout

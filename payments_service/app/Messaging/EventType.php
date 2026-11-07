@@ -19,6 +19,9 @@ final class EventType
 
     public const PRODUCTS_RESERVATION_SHIPPED = 'ProductsReservationShipped';
 
+    /** The goods were reserved and paid for, but cannot be handed over. */
+    public const PRODUCTS_RESERVATION_UNAVAILABLE = 'ProductsReservationUnavailable';
+
     public const PAYMENT_CREATED = 'PaymentCreated';
 
     public const PAYMENT_FAILED = 'PaymentFailed';
@@ -28,4 +31,7 @@ final class EventType
     public const PAYMENT_ACCEPTED = 'PaymentAccepted';
 
     public const PAYMENT_REJECTED = 'PaymentRejected';
+
+    /** The money of a paid order that failed was returned. */
+    public const PAYMENT_REFUNDED = 'PaymentRefunded';
 }

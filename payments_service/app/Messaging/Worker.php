@@ -28,7 +28,12 @@ final class Worker
 
     private const MAX_BACKOFF_SECONDS = 30;
 
-    /** @param Closure(): void|null $resetState Called after an error, e.g. to drop a broken database connection. */
+    private const PERIODIC_SECONDS = 1;
+
+    /**
+     * @param Closure(): void|null $resetState Called after an error, e.g. to drop a broken database connection.
+     * @param Closure(): void|null $periodic Called about once a second, e.g. to expire orders that timed out.
+     */
     public function __construct(
         private readonly string $service,
         private readonly string $rabbitMqUrl,
@@ -36,6 +41,7 @@ final class Worker
         private readonly EventHandler $handler,
         private readonly LoggerInterface $logger,
         private readonly ?Closure $resetState = null,
+        private readonly ?Closure $periodic = null,
     ) {}
 
     public function run(): never
@@ -72,8 +78,16 @@ final class Worker
             );
             $this->logger->info('Connected to RabbitMQ, consuming '.Topology::queue($this->service));
 
+            $lastPeriodic = 0.0;
+
             while ($consumeChannel->is_consuming()) {
                 $this->relayOutbox($publisher);
+
+                if ($this->periodic !== null && microtime(true) - $lastPeriodic >= self::PERIODIC_SECONDS) {
+                    $lastPeriodic = microtime(true);
+                    ($this->periodic)();
+                }
+
                 $failures = 0;
 
                 try {

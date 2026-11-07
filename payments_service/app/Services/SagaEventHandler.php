@@ -112,7 +112,14 @@ final class SagaEventHandler implements EventHandler
         }
 
         if ($payment->status === PaymentStatus::Paid) {
-            Log::critical('OrderFailed for a paid order: refund required', $event->logContext());
+            // Compensation of a charge: the order failed after the money was taken.
+            $payment->update(['status' => PaymentStatus::Refunded]);
+            $this->emit(EventType::PAYMENT_REFUNDED, $event->orderId, [
+                'payment_id' => $payment->id,
+                'amount' => Money::fromCents($payment->amount_cents),
+                'reason' => $event->data['reason'] ?? 'The order failed.',
+            ]);
+            Log::warning('Payment refunded', ['order_id' => $event->orderId, 'payment_id' => $payment->id]);
 
             return;
         }
