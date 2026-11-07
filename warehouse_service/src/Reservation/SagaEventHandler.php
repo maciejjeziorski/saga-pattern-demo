@@ -11,6 +11,7 @@ use Doctrine\DBAL\Connection;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Throwable;
 
 final class SagaEventHandler implements EventHandler
@@ -24,6 +25,9 @@ final class SagaEventHandler implements EventHandler
         private readonly StockRepository $stock,
         private readonly Outbox $outbox,
         private readonly LoggerInterface $logger,
+        /** Chance, in percent, that paid-for goods turn out to be unavailable (PRODUCT_UNAVAILABLE_RATE). */
+        #[Autowire(env: 'int:PRODUCT_UNAVAILABLE_RATE')]
+        private readonly int $unavailableRate,
     ) {
     }
 
@@ -123,6 +127,18 @@ final class SagaEventHandler implements EventHandler
 
         if ($reservation->status !== ReservationStatus::Confirmed) {
             $this->logger->warning("Cannot ship a reservation in status {$reservation->status->value}", $event->logContext());
+
+            return;
+        }
+
+        if (random_int(1, 100) <= $this->unavailableRate) {
+            $this->stock->writeOff($reservation->quantities);
+            $this->reservations->changeStatus($event->orderId, ReservationStatus::Unavailable);
+            $this->emit(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $event->orderId, [
+                'products' => $reservation->quantities,
+                'reason' => 'The products are lost or broken and cannot be shipped.',
+            ]);
+            $this->logger->warning('Reserved products are unavailable', $event->logContext());
 
             return;
         }

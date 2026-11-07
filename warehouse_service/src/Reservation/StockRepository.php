@@ -62,6 +62,16 @@ final class StockRepository
         }
     }
 
+    /**
+     * The reserved goods are lost or broken: they leave the stock and are not available again.
+     *
+     * @param array<string, int> $quantities
+     */
+    public function writeOff(array $quantities): void
+    {
+        $this->ship($quantities);
+    }
+
     private function move(string $product, int $available, int $reserved): void
     {
         $this->db->executeStatement(

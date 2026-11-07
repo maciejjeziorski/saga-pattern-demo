@@ -121,6 +121,25 @@ final class SagaEventHandlerTest extends KernelTestCase
         );
     }
 
+    public function testPaidProductsThatTurnOutUnavailableAreWrittenOff(): void
+    {
+        $this->orderCreated([['product' => 'test-widget', 'count' => 2]]);
+        $this->handler(unavailableRate: 100)->handle(EventEnvelope::create(EventType::PAYMENT_ACCEPTED, self::ORDER, 'test'));
+
+        // Lost goods leave the stock; they are neither available nor reserved.
+        self::assertSame([8, 0], $this->stock('test-widget'));
+        self::assertSame('UNAVAILABLE', $this->reservationStatus());
+        self::assertSame(
+            [EventType::PRODUCTS_RESERVATION_CONFIRMED, EventType::PRODUCTS_RESERVATION_UNAVAILABLE],
+            $this->emitted(),
+        );
+
+        // The OrderFailed that follows has nothing left to compensate.
+        $this->receive(EventType::ORDER_FAILED);
+        self::assertSame([8, 0], $this->stock('test-widget'));
+        self::assertSame('UNAVAILABLE', $this->reservationStatus());
+    }
+
     public function testAnEventThatCannotBeHandledYetCanBeRetried(): void
     {
         $payment = EventEnvelope::create(EventType::PAYMENT_ACCEPTED, self::ORDER, 'test');
@@ -147,9 +166,23 @@ final class SagaEventHandlerTest extends KernelTestCase
         self::assertSame([EventType::PRODUCTS_RESERVATION_FAILED], $this->emitted());
     }
 
-    private function handler(): SagaEventHandler
+    private function handler(?int $unavailableRate = null): SagaEventHandler
     {
-        return self::getContainer()->get(SagaEventHandler::class);
+        if ($unavailableRate === null) {
+            return self::getContainer()->get(SagaEventHandler::class);
+        }
+
+        $c = self::getContainer();
+
+        return new SagaEventHandler(
+            $this->db,
+            $c->get(\App\Infrastructure\ProcessedEvents::class),
+            $c->get(\App\Reservation\ReservationRepository::class),
+            $c->get(\App\Reservation\StockRepository::class),
+            $c->get(Outbox::class),
+            $c->get(\Psr\Log\LoggerInterface::class),
+            $unavailableRate,
+        );
     }
 
     private function receive(string $type, array $data = []): EventEnvelope

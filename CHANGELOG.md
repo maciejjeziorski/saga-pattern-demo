@@ -2,6 +2,13 @@
 
 ## 2026-11-07
 
+### feat(warehouse): Handle unavailable products
+
+- Write off reserved products that turn out to be unavailable
+- Emit ProductsReservationUnavailable
+- Support periodic tasks in the worker
+- Add tests
+
 ### feat(payments): Add refunds and open payment listing
 
 - Refund paid payments when the order fails
