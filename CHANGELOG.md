@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-10
+
+### feat(web): Add open orders page
+
+- Add a page listing open orders and payments
+- Link it from the navigation bar
+- Adjust the order page and the load test
+
 ## 2026-11-07
 
 ### feat(warehouse): Handle unavailable products

@@ -36,7 +36,7 @@
     <h1>Saga Shop</h1>
     <button type="button" class="ghost" id="clear">Clear</button>
   </header>
-  <nav><a href="/">Orders</a> <a href="/load">Load test</a> <a id="grafana" target="_blank" rel="noopener">Observability &#8599;</a></nav>
+  <nav><a href="/">Orders</a> <a href="/open">Open orders</a> <a href="/load">Load test</a> <a id="grafana" target="_blank" rel="noopener">Observability &#8599;</a></nav>
 
   <section>
     <h2>1. Create an order</h2>
@@ -112,9 +112,34 @@ function updateTotal() {
   create.total_price.value = (total / 100).toFixed(2);
 }
 
-function addLine(product = "") {
+function addLine(product = "", count = 1, unitPrice = 19.99) {
   lines.append(document.querySelector("#line").content.cloneNode(true));
-  lines.lastElementChild.querySelector("[data-field=product]").value = product;
+  const row = lines.lastElementChild;
+  row.querySelector("[data-field=product]").value = product;
+  row.querySelector("[data-field=count]").value = count;
+  row.querySelector("[data-field=unit_price]").value = unitPrice.toFixed(2);
+  updateTotal();
+}
+
+const FIRST_NAMES = ["James", "Emma", "Oliver", "Sophia", "Liam", "Charlotte", "Henry", "Amelia", "Jack", "Grace",
+  "Thomas", "Emily", "Daniel", "Olivia", "William", "Hannah", "George", "Lily", "Samuel", "Alice"];
+const LAST_NAMES = ["Smith", "Johnson", "Brown", "Taylor", "Wilson", "Davies", "Evans", "Thompson", "Walker", "Wright",
+  "Roberts", "Green", "Hall", "Wood", "Clarke", "Jackson", "Harris", "Martin", "Cooper", "Ward"];
+const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const pick = list => list[randomInt(0, list.length - 1)];
+
+// A whole amount, or the one cent below it (19.99): 10.99 to 250.00.
+const randomPrice = () => (randomInt(11, 250) * 100 - (Math.random() < 0.5 ? 0 : 1)) / 100;
+
+// A new customer and one product line with random values; the form can be sent as it is.
+function fillRandom() {
+  const first = pick(FIRST_NAMES);
+  const last = pick(LAST_NAMES);
+  create.customer_name.value = `${first} ${last}`;
+  create.customer_email.value = `${first}.${last}@example.com`.toLowerCase();
+  lines.replaceChildren();
+  addLine(pick([...document.querySelectorAll("#products option")]).value, randomInt(1, 5), randomPrice());
+  create.delivery_price.value = pick([10, 15, 20, 25]).toFixed(2);
   updateTotal();
 }
 
@@ -138,8 +163,7 @@ function reset() {
     output.textContent = "";
     output.className = "";
   }
-  lines.replaceChildren();
-  addLine("mouse");
+  fillRandom();
 }
 
 document.querySelector("#clear").onclick = reset;

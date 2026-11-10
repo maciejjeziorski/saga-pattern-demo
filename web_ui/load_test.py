@@ -1,7 +1,8 @@
 """Load test: many virtual customers drive complete orders through the saga.
 
 Each customer creates an order, waits until it can be paid, pays, and waits until
-it is PAID. Some orders are made to fail on purpose, to exercise compensation.
+it is PAID (or FAILED and refunded, when the paid goods are unavailable). Some orders are made
+to fail on purpose, to exercise compensation.
 Every order is checked against the final state it should reach.
 
 Used by the web page /load, or from a terminal:
@@ -172,9 +173,13 @@ class LoadTest:
             return "error", f"{order_id}: pay: HTTP {status}"
 
         paid = time.monotonic()
-        if self._wait_for(order_id, {"PAID"}) is None:
-            return self._unfinished(order_id, "PAID")
-        self._record("saga: payment to PAID", paid)
+        final = self._wait_for(order_id, {"PAID", "FAILED"})
+        if final is None:
+            return self._unfinished(order_id, "PAID or FAILED")
+        self._record("saga: payment to final state", paid)
+        if final["status"] == "FAILED":
+            # Paid goods can turn out to be unavailable: the order is cancelled and the payment refunded.
+            return "failed after payment", None
         return "paid", None
 
     def _unfinished(self, order_id, expected):

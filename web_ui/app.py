@@ -24,7 +24,7 @@ def page(name):
 
 
 # Read once at startup: restart the container after editing a page.
-PAGES = {"/": page("index.html"), "/load": page("load.html")}
+PAGES = {"/": page("index.html"), "/open": page("open.html"), "/load": page("load.html")}
 
 current = None  # the latest load test; only one runs at a time
 lock = threading.Lock()
