@@ -2,6 +2,12 @@
 
 ## 2026-11-10
 
+### chore: Add code checks and replace artisan serve
+
+- Run PHP_CodeSniffer and PHPStan in CI
+- Serve the Laravel services with the PHP built-in server
+- Document the code checks
+
 ### feat(web): Add open orders page
 
 - Add a page listing open orders and payments

@@ -294,6 +294,16 @@ Check the code style of a Laravel service:
 docker compose exec app_orders vendor/bin/pint --test
 ```
 
+Check PSR-12 with PHP_CodeSniffer, and run static analysis with PHPStan (level 5; Larastan in the Laravel services, the Symfony extension in the warehouse). Replace `app_orders` with `app_payments` or `app_warehouse` for the other services:
+
+```bash
+docker compose exec app_orders composer lint
+```
+
+```bash
+docker compose exec app_orders composer analyse
+```
+
 Open a database shell, for example for the warehouse:
 
 ```bash
@@ -308,7 +318,7 @@ docker compose down
 
 Ports and credentials can be changed in `.env` (see `.env.example`). All credentials here are for local development only, and database credentials apply only when a volume is first created.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the tests, the code style check, and a check that the shared code is identical in all services.
+GitHub Actions (`.github/workflows/ci.yml`) runs the tests, the code style checks (Pint and PHP_CodeSniffer), PHPStan, and a check that the shared code is identical in all services.
 
 ## Configuration
 

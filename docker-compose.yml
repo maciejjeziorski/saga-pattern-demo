@@ -11,8 +11,9 @@ services:
     build: ./orders_service
     image: saga-orders_service
     working_dir: /var/www/html
-    # --no-reload passes the container's environment variables on to the app.
-    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
+    # Not "artisan serve": it parses the server's output, and exits when long error messages
+    # from concurrent workers run together.
+    command: ["php", "-S", "0.0.0.0:8000", "-t", "public"]
     # Run as the host user so files written to the mounted directory stay editable.
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
@@ -97,8 +98,9 @@ services:
     build: ./payments_service
     image: saga-payments_service
     working_dir: /var/www/html
-    # --no-reload passes the container's environment variables on to the app.
-    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
+    # Not "artisan serve": it parses the server's output, and exits when long error messages
+    # from concurrent workers run together.
+    command: ["php", "-S", "0.0.0.0:8000", "-t", "public"]
     # Run as the host user so files written to the mounted directory stay editable.
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
