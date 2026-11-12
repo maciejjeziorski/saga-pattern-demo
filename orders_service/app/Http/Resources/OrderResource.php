@@ -17,8 +17,12 @@ class OrderResource extends JsonResource
     private function expiresAt(): ?string
     {
         return match ($this->status) {
-            OrderStatus::Created => $this->created_at->copy()->addSeconds((int) config('saga.creation_timeout'))->toIso8601String(),
-            OrderStatus::Pending => $this->pending_at?->copy()->addSeconds((int) config('saga.payment_timeout'))->toIso8601String(),
+            OrderStatus::Created => $this->created_at->copy()
+                ->addSeconds((int) config('saga.creation_timeout'))
+                ->toIso8601String(),
+            OrderStatus::Pending => $this->pending_at?->copy()
+                ->addSeconds((int) config('saga.payment_timeout'))
+                ->toIso8601String(),
             default => null,
         };
     }

@@ -34,8 +34,13 @@ final class Publisher
     }
 
     /** @param array<string, mixed> $properties */
-    public function send(string $body, string $exchange, string $routingKey, array $properties = [], int $attempts = 0): void
-    {
+    public function send(
+        string $body,
+        string $exchange,
+        string $routingKey,
+        array $properties = [],
+        int $attempts = 0,
+    ): void {
         $message = new AMQPMessage($body, $properties + [
             'content_type' => 'application/json',
             'delivery_mode' => AMQPMessage::DELIVERY_MODE_PERSISTENT,
@@ -46,8 +51,16 @@ final class Publisher
         $this->channel->basic_publish($message, $exchange, $routingKey, mandatory: true);
         $this->channel->wait_for_pending_acks_returns(self::CONFIRM_TIMEOUT_SECONDS);
 
-        if ($this->failure !== null) {
-            throw new RuntimeException($this->failure);
+        $failure = $this->failure();
+
+        if ($failure !== null) {
+            throw new RuntimeException($failure);
         }
+    }
+
+    /** Set by the channel's callbacks while it waits for the confirmation. */
+    private function failure(): ?string
+    {
+        return $this->failure;
     }
 }

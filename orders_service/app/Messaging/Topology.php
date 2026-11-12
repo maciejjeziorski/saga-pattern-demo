@@ -53,7 +53,7 @@ final class Topology
 
     public static function retryQueue(string $service): string
     {
-        return self::queue($service).'.retry';
+        return self::queue($service) . '.retry';
     }
 
     public static function declare(AMQPChannel $channel): void

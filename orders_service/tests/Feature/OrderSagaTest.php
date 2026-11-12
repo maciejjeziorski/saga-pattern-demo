@@ -25,8 +25,12 @@ class OrderSagaTest extends TestCase
         ])->assertCreated()->assertJsonPath('status', 'CREATED')->json('order_id');
     }
 
-    private function receive(string $type, string $orderId, array $data = [], ?EventEnvelope $event = null): EventEnvelope
-    {
+    private function receive(
+        string $type,
+        string $orderId,
+        array $data = [],
+        ?EventEnvelope $event = null,
+    ): EventEnvelope {
         $event ??= EventEnvelope::create($type, $orderId, 'test', $data);
         app(SagaEventHandler::class)->handle($event);
 
@@ -39,7 +43,10 @@ class OrderSagaTest extends TestCase
         return array_values(array_map(fn (EventEnvelope $e) => $e->eventType, app(Outbox::class)->pending(100)));
     }
 
-    private const PAYMENT = ['payment_id' => '9b7e6f0a-0000-4000-8000-000000000001', 'payment_url' => 'http://pay.test/1'];
+    private const PAYMENT = [
+        'payment_id' => '9b7e6f0a-0000-4000-8000-000000000001',
+        'payment_url' => 'http://pay.test/1',
+    ];
 
     public static function arrivalOrders(): array
     {
@@ -50,7 +57,7 @@ class OrderSagaTest extends TestCase
     }
 
     #[DataProvider('arrivalOrders')]
-    public function test_it_becomes_pending_only_after_both_confirmations(array $types): void
+    public function testItBecomesPendingOnlyAfterBothConfirmations(array $types): void
     {
         $id = $this->createOrder();
 
@@ -66,7 +73,7 @@ class OrderSagaTest extends TestCase
         $this->assertSame([EventType::ORDER_CREATED, EventType::ORDER_PENDING], $this->emitted());
     }
 
-    public function test_a_failure_wins_over_a_late_confirmation_and_is_announced_once(): void
+    public function testAFailureWinsOverALateConfirmationAndIsAnnouncedOnce(): void
     {
         $id = $this->createOrder();
 
@@ -78,13 +85,18 @@ class OrderSagaTest extends TestCase
         $this->assertSame([EventType::ORDER_CREATED, EventType::ORDER_FAILED], $this->emitted());
     }
 
-    public function test_rejection_allows_a_retry_and_old_events_do_not_overwrite_newer_ones(): void
+    public function testRejectionAllowsARetryAndOldEventsDoNotOverwriteNewerOnes(): void
     {
         $id = $this->createOrder();
         $this->receive(EventType::PRODUCTS_RESERVATION_CONFIRMED, $id);
         $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
 
-        $rejected = EventEnvelope::create(EventType::PAYMENT_REJECTED, $id, 'test', ['payment_method' => 'card', 'failure_reason' => 'declined']);
+        $rejected = EventEnvelope::create(
+            EventType::PAYMENT_REJECTED,
+            $id,
+            'test',
+            ['payment_method' => 'card', 'failure_reason' => 'declined'],
+        );
         $this->receive($rejected->eventType, $id, event: $rejected);
         $this->getJson("/orders/{$id}")
             ->assertJsonPath('status', 'PENDING')
@@ -93,7 +105,14 @@ class OrderSagaTest extends TestCase
 
         $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'blik']);
         // A different event carrying the earlier timestamp arrives late.
-        $late = new EventEnvelope('9b7e6f0a-0000-4000-8000-000000000002', $rejected->eventType, $id, $rejected->timestamp, 'test', $rejected->data);
+        $late = new EventEnvelope(
+            '9b7e6f0a-0000-4000-8000-000000000002',
+            $rejected->eventType,
+            $id,
+            $rejected->timestamp,
+            'test',
+            $rejected->data,
+        );
         $this->receive($late->eventType, $id, event: $late);
 
         $this->getJson("/orders/{$id}")
@@ -111,7 +130,7 @@ class OrderSagaTest extends TestCase
         return $id;
     }
 
-    public function test_unavailable_products_cancel_a_paid_order(): void
+    public function testUnavailableProductsCancelAPaidOrder(): void
     {
         $id = $this->pending();
         $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'card']);
@@ -128,7 +147,7 @@ class OrderSagaTest extends TestCase
         );
     }
 
-    public function test_unavailable_products_arriving_before_the_payment_event_still_fail_the_order(): void
+    public function testUnavailableProductsArrivingBeforeThePaymentEventStillFailTheOrder(): void
     {
         $id = $this->pending();
         $this->receive(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']);
@@ -138,7 +157,7 @@ class OrderSagaTest extends TestCase
         $this->assertSame(1, array_count_values($this->emitted())[EventType::ORDER_FAILED]);
     }
 
-    public function test_an_order_not_confirmed_in_time_is_cancelled(): void
+    public function testAnOrderNotConfirmedInTimeIsCancelled(): void
     {
         config(['saga.creation_timeout' => 30]);
         $id = $this->createOrder();
@@ -153,10 +172,9 @@ class OrderSagaTest extends TestCase
         // A reply that arrives after the timeout does not revive the order.
         $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
         $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
-        
     }
 
-    public function test_an_order_is_not_cancelled_before_the_creation_timeout(): void
+    public function testAnOrderIsNotCancelledBeforeTheCreationTimeout(): void
     {
         config(['saga.creation_timeout' => 30]);
         $id = $this->createOrder();
@@ -167,7 +185,7 @@ class OrderSagaTest extends TestCase
         $this->getJson("/orders/{$id}")->assertJsonPath('status', 'CREATED');
     }
 
-    public function test_an_unpaid_order_is_cancelled_after_the_payment_timeout_but_a_paid_one_is_not(): void
+    public function testAnUnpaidOrderIsCancelledAfterThePaymentTimeoutButAPaidOneIsNot(): void
     {
         config(['saga.creation_timeout' => 1000, 'saga.payment_timeout' => 60]);
         $unpaid = $this->pending();
@@ -184,7 +202,7 @@ class OrderSagaTest extends TestCase
         $this->getJson("/orders/{$paid}")->assertJsonPath('status', 'PAID');
     }
 
-    public function test_the_list_shows_only_orders_in_progress(): void
+    public function testTheListShowsOnlyOrdersInProgress(): void
     {
         $created = $this->createOrder();
         $pending = $this->pending();
@@ -201,7 +219,7 @@ class OrderSagaTest extends TestCase
         $this->getJson('/orders?limit=1')->assertJsonCount(1, 'data')->assertJsonPath('total', 2);
     }
 
-    public function test_it_rejects_a_wrong_total(): void
+    public function testItRejectsAWrongTotal(): void
     {
         $this->postJson('/orders/create', [
             'customer_name' => 'Jane',

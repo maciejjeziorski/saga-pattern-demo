@@ -20,7 +20,8 @@ final class SagaEventHandler implements EventHandler
     public function __construct(
         private readonly Outbox $outbox,
         private readonly ProcessedEvents $processed,
-    ) {}
+    ) {
+    }
 
     public function handle(EventEnvelope $event): void
     {
@@ -63,7 +64,10 @@ final class SagaEventHandler implements EventHandler
         ];
 
         foreach ($limits as [$status, $column, $seconds, $reason]) {
-            $ids = Order::where('status', $status)->where($column, '<=', now()->subSeconds($seconds))->limit(100)->pluck('id');
+            $ids = Order::where('status', $status)
+                ->where($column, '<=', now()->subSeconds($seconds))
+                ->limit(100)
+                ->pluck('id');
 
             foreach ($ids as $id) {
                 DB::transaction(function () use ($id, $status, $reason): void {
@@ -138,7 +142,7 @@ final class SagaEventHandler implements EventHandler
             return;
         }
 
-        $this->markFailed($order, $event->eventType.': '.($event->data['reason'] ?? 'unknown'));
+        $this->markFailed($order, $event->eventType . ': ' . ($event->data['reason'] ?? 'unknown'));
     }
 
     /** The goods are gone after the order was paid, or is about to be: cancel it, which also refunds the payment. */
@@ -150,7 +154,7 @@ final class SagaEventHandler implements EventHandler
             return;
         }
 
-        $this->markFailed($order, $event->eventType.': '.($event->data['reason'] ?? 'unknown'));
+        $this->markFailed($order, $event->eventType . ': ' . ($event->data['reason'] ?? 'unknown'));
     }
 
     /** The one place where an order fails: OrderFailed makes the other services compensate. */

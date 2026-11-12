@@ -40,7 +40,10 @@ class CreateOrderRequest extends FormRequest
             }
 
             if ($expected !== Money::toCents($this->input('total_price'))) {
-                $validator->errors()->add('total_price', sprintf('The total price must be %.2f.', Money::fromCents($expected)));
+                $validator->errors()->add(
+                    'total_price',
+                    sprintf('The total price must be %.2f.', Money::fromCents($expected)),
+                );
             }
         }];
     }
@@ -53,7 +56,11 @@ class CreateOrderRequest extends FormRequest
             $input['customer_name'],
             $input['customer_email'],
             array_map(
-                fn (array $line) => new ProductLine($line['product'], (int) $line['count'], Money::toCents($line['unit_price'])),
+                fn (array $line) => new ProductLine(
+                    $line['product'],
+                    (int) $line['count'],
+                    Money::toCents($line['unit_price']),
+                ),
                 $input['products'],
             ),
             Money::toCents($input['delivery_price']),

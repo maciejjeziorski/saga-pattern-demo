@@ -42,7 +42,8 @@ final class Worker
         private readonly LoggerInterface $logger,
         private readonly ?Closure $resetState = null,
         private readonly ?Closure $periodic = null,
-    ) {}
+    ) {
+    }
 
     public function run(): never
     {
@@ -54,7 +55,10 @@ final class Worker
             } catch (Throwable $e) {
                 $delay = min(2 ** $failures, self::MAX_BACKOFF_SECONDS);
                 $failures = min($failures + 1, 10);
-                $this->logger->error("Worker error, reconnecting in {$delay}s: {$e->getMessage()}", ['exception' => $e::class]);
+                $this->logger->error(
+                    "Worker error, reconnecting in {$delay}s: {$e->getMessage()}",
+                    ['exception' => $e::class],
+                );
                 $this->reset();
                 Telemetry::flush();
                 sleep($delay);
@@ -76,7 +80,7 @@ final class Worker
                 Topology::queue($this->service),
                 callback: fn (AMQPMessage $message) => $this->process($message, $publisher),
             );
-            $this->logger->info('Connected to RabbitMQ, consuming '.Topology::queue($this->service));
+            $this->logger->info('Connected to RabbitMQ, consuming ' . Topology::queue($this->service));
 
             $lastPeriodic = 0.0;
 
@@ -133,17 +137,22 @@ final class Worker
         try {
             $event = EventEnvelope::fromJson($message->getBody());
         } catch (InvalidArgumentException $e) {
-            Telemetry::trace('consume malformed message', SpanKind::KIND_CONSUMER, ['messaging.destination.name' => $queue], function (SpanInterface $span) use ($message, $e): void {
-                $span->setStatus(StatusCode::STATUS_ERROR, $e->getMessage());
-                $span->setAttribute('saga.outcome', 'dead_lettered');
-                $this->logger->error("Dead-lettering a malformed message: {$e->getMessage()}");
-                $message->reject(false);
-            });
+            Telemetry::trace(
+                'consume malformed message',
+                SpanKind::KIND_CONSUMER,
+                ['messaging.destination.name' => $queue],
+                function (SpanInterface $span) use ($message, $e): void {
+                    $span->setStatus(StatusCode::STATUS_ERROR, $e->getMessage());
+                    $span->setAttribute('saga.outcome', 'dead_lettered');
+                    $this->logger->error("Dead-lettering a malformed message: {$e->getMessage()}");
+                    $message->reject(false);
+                },
+            );
 
             return;
         }
 
-        $headers = $message->has('application_headers') ? $message->get('application_headers') : new AMQPTable;
+        $headers = $message->has('application_headers') ? $message->get('application_headers') : new AMQPTable();
         $attempt = (int) ($headers->getNativeData()['x-attempts'] ?? 0) + 1;
 
         Telemetry::trace(
@@ -155,8 +164,13 @@ final class Worker
         );
     }
 
-    private function handle(AMQPMessage $message, EventEnvelope $event, int $attempt, Publisher $publisher, SpanInterface $span): void
-    {
+    private function handle(
+        AMQPMessage $message,
+        EventEnvelope $event,
+        int $attempt,
+        Publisher $publisher,
+        SpanInterface $span,
+    ): void {
         $this->logger->info("<-- received {$event->eventType} from {$event->producer}", $event->logContext());
 
         try {
