@@ -21,7 +21,8 @@ final class SagaEventHandler implements EventHandler
     public function __construct(
         private readonly Outbox $outbox,
         private readonly ProcessedEvents $processed,
-    ) {}
+    ) {
+    }
 
     public function handle(EventEnvelope $event): void
     {
@@ -84,7 +85,7 @@ final class SagaEventHandler implements EventHandler
         $this->emit(EventType::PAYMENT_CREATED, $event->orderId, [
             'payment_id' => $payment->id,
             'amount' => Money::fromCents($cents),
-            'payment_url' => rtrim(config('saga.public_url'), '/')."/payments/{$payment->id}/pay",
+            'payment_url' => rtrim(config('saga.public_url'), '/') . "/payments/{$payment->id}/pay",
         ]);
         Log::info('Payment created', ['order_id' => $event->orderId, 'payment_id' => $payment->id]);
     }

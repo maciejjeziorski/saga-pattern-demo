@@ -28,7 +28,7 @@ final class TraceRequests
                 $response = $next($request);
 
                 // The route is known only after routing; names with IDs would never group.
-                $route = $request->route() === null ? 'unmatched' : '/'.ltrim($request->route()->uri(), '/');
+                $route = $request->route() === null ? 'unmatched' : '/' . ltrim($request->route()->uri(), '/');
                 $span->updateName("{$request->method()} {$route}");
                 $span->setAttribute('http.route', $route);
                 $span->setAttribute('http.response.status_code', $response->getStatusCode());

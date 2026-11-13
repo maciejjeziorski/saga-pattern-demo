@@ -6,7 +6,7 @@ use Tests\TestCase;
 
 class HomePageTest extends TestCase
 {
-    public function test_the_home_page_names_the_service(): void
+    public function testTheHomePageNamesTheService(): void
     {
         $this->get('/')->assertOk()->assertSee('Payments Service');
     }

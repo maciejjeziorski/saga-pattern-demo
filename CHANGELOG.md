@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-13
+
+### chore(payments): Add PHPStan and PHP_CodeSniffer
+
+- Add PHPStan with Larastan and PSR-12 checks
+- Add the lint and analyse Composer scripts
+- Update the code to pass the checks
+
 ## 2026-11-12
 
 ### chore(orders): Add PHPStan and PHP_CodeSniffer

@@ -23,7 +23,8 @@ final readonly class EventEnvelope
         public array $data,
         // W3C trace context of whatever caused the event, so one trace follows an order.
         public ?string $traceparent = null,
-    ) {}
+    ) {
+    }
 
     /** @param array<string, mixed> $data */
     public static function create(string $eventType, string $orderId, string $producer, array $data = []): self
@@ -33,7 +34,15 @@ final readonly class EventEnvelope
 
     public function withTraceparent(?string $traceparent): self
     {
-        return new self($this->eventId, $this->eventType, $this->orderId, $this->timestamp, $this->producer, $this->data, $traceparent);
+        return new self(
+            $this->eventId,
+            $this->eventType,
+            $this->orderId,
+            $this->timestamp,
+            $this->producer,
+            $this->data,
+            $traceparent,
+        );
     }
 
     /** UTC with microseconds and a fixed width, so timestamps also sort as strings. */
@@ -44,15 +53,20 @@ final readonly class EventEnvelope
 
     public function toJson(): string
     {
-        return json_encode([
-            'event_id' => $this->eventId,
-            'event_type' => $this->eventType,
-            'version' => self::VERSION,
-            'order_id' => $this->orderId,
-            'timestamp' => $this->timestamp,
-            'producer' => $this->producer,
-            'data' => (object) $this->data,
-        ] + ($this->traceparent === null ? [] : ['traceparent' => $this->traceparent]), JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES);
+        $traceparent = $this->traceparent === null ? [] : ['traceparent' => $this->traceparent];
+
+        return json_encode(
+            [
+                'event_id' => $this->eventId,
+                'event_type' => $this->eventType,
+                'version' => self::VERSION,
+                'order_id' => $this->orderId,
+                'timestamp' => $this->timestamp,
+                'producer' => $this->producer,
+                'data' => (object) $this->data,
+            ] + $traceparent,
+            JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES,
+        );
     }
 
     /** @throws InvalidArgumentException when the message does not follow the schema */

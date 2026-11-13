@@ -18,6 +18,7 @@ class Payment extends Model
         return ['status' => PaymentStatus::class, 'amount_cents' => 'integer'];
     }
 
+    /** @return HasMany<PaymentAttempt, $this> */
     public function attempts(): HasMany
     {
         return $this->hasMany(PaymentAttempt::class);

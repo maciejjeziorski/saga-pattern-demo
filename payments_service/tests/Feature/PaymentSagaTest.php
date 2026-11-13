@@ -31,9 +31,10 @@ class PaymentSagaTest extends TestCase
 
     private function gateway(?string ...$results): void
     {
-        $this->app->instance(PaymentGateway::class, new class($results) implements PaymentGateway
-        {
-            public function __construct(private array $results) {}
+        $this->app->instance(PaymentGateway::class, new class ($results) implements PaymentGateway {
+            public function __construct(private array $results)
+            {
+            }
 
             public function charge(int $amountCents, PaymentMethod $method): ?string
             {
@@ -44,10 +45,13 @@ class PaymentSagaTest extends TestCase
 
     private function pay(float $amount = 49.98)
     {
-        return $this->postJson('/payments/'.Payment::sole()->id.'/pay', ['amount' => $amount, 'payment_method' => 'card']);
+        return $this->postJson(
+            '/payments/' . Payment::sole()->id . '/pay',
+            ['amount' => $amount, 'payment_method' => 'card'],
+        );
     }
 
-    public function test_a_payment_can_be_retried_after_a_rejection_but_not_made_twice(): void
+    public function testAPaymentCanBeRetriedAfterARejectionButNotMadeTwice(): void
     {
         $this->gateway('declined', null);
         $this->receive(EventType::ORDER_CREATED, ['total_price' => 49.98]);
@@ -66,7 +70,7 @@ class PaymentSagaTest extends TestCase
         );
     }
 
-    public function test_order_failed_cancels_the_payment(): void
+    public function testOrderFailedCancelsThePayment(): void
     {
         $this->receive(EventType::ORDER_CREATED, ['total_price' => 49.98]);
         $this->receive(EventType::ORDER_FAILED);
@@ -75,7 +79,7 @@ class PaymentSagaTest extends TestCase
         $this->assertSame([EventType::PAYMENT_CREATED, EventType::PAYMENT_CANCELED], $this->emitted());
     }
 
-    public function test_order_failed_after_a_payment_refunds_it_once(): void
+    public function testOrderFailedAfterAPaymentRefundsItOnce(): void
     {
         $this->gateway(null);
         $this->receive(EventType::ORDER_CREATED, ['total_price' => 49.98]);
@@ -93,7 +97,7 @@ class PaymentSagaTest extends TestCase
         );
     }
 
-    public function test_the_list_shows_only_payments_in_progress(): void
+    public function testTheListShowsOnlyPaymentsInProgress(): void
     {
         $this->gateway(null);
         $this->receive(EventType::ORDER_CREATED, ['total_price' => 49.98]);
@@ -107,7 +111,7 @@ class PaymentSagaTest extends TestCase
         $this->getJson('/payments')->assertJsonCount(0, 'data');
     }
 
-    public function test_order_failed_arriving_first_prevents_a_payment(): void
+    public function testOrderFailedArrivingFirstPreventsAPayment(): void
     {
         $this->receive(EventType::ORDER_FAILED);
         $this->receive(EventType::ORDER_CREATED, ['total_price' => 49.98]);

@@ -49,14 +49,19 @@ final class Telemetry
     /**
      * Starts a span. The caller activates it, and ends it.
      *
+     * @param  SpanKind::KIND_*  $kind
      * @param  array<string, mixed>  $attributes
      * @param  string|null  $traceparent  W3C trace context of a parent in another process
      */
-    public static function start(string $name, int $kind = SpanKind::KIND_INTERNAL, array $attributes = [], ?string $traceparent = null): SpanInterface
-    {
+    public static function start(
+        string $name,
+        int $kind = SpanKind::KIND_INTERNAL,
+        array $attributes = [],
+        ?string $traceparent = null,
+    ): SpanInterface {
         self::boot();
 
-        $builder = (self::$tracers ?? new NoopTracerProvider)->getTracer('saga')->spanBuilder($name)
+        $builder = (self::$tracers ?? new NoopTracerProvider())->getTracer('saga')->spanBuilder($name)
             ->setSpanKind($kind)
             ->setAttributes($attributes);
 
@@ -72,12 +77,18 @@ final class Telemetry
      *
      * @template T
      *
+     * @param  SpanKind::KIND_*  $kind
      * @param  array<string, mixed>  $attributes
      * @param  callable(SpanInterface): T  $work
      * @return T
      */
-    public static function trace(string $name, int $kind, array $attributes, callable $work, ?string $traceparent = null): mixed
-    {
+    public static function trace(
+        string $name,
+        int $kind,
+        array $attributes,
+        callable $work,
+        ?string $traceparent = null,
+    ): mixed {
         $span = self::start($name, $kind, $attributes, $traceparent);
         $scope = $span->activate();
 
@@ -109,7 +120,7 @@ final class Telemetry
         self::boot();
 
         return self::$logs === null
-            ? new NoopHandler
+            ? new NoopHandler()
             : new Handler(self::$logs, Level::Info, config: new HandlerConfiguration(Handler::MODE_OTEL));
     }
 
@@ -153,12 +164,22 @@ final class Telemetry
 
             self::$tracers = TracerProvider::builder()
                 ->setResource($resource)
-                ->addSpanProcessor(new BatchSpanProcessor(new SpanExporter(self::transport("{$endpoint}/v1/traces")), Clock::getDefault()))
+                ->addSpanProcessor(
+                    new BatchSpanProcessor(
+                        new SpanExporter(self::transport("{$endpoint}/v1/traces")),
+                        Clock::getDefault(),
+                    ),
+                )
                 ->build();
 
             self::$logs = LoggerProvider::builder()
                 ->setResource($resource)
-                ->addLogRecordProcessor(new BatchLogRecordProcessor(new LogsExporter(self::transport("{$endpoint}/v1/logs")), Clock::getDefault()))
+                ->addLogRecordProcessor(
+                    new BatchLogRecordProcessor(
+                        new LogsExporter(self::transport("{$endpoint}/v1/logs")),
+                        Clock::getDefault(),
+                    ),
+                )
                 ->build();
         } catch (Throwable $e) {
             error_log("Telemetry is disabled: {$e->getMessage()}");
@@ -172,7 +193,7 @@ final class Telemetry
     /** A short timeout and no retries: telemetry must never hold up the application. */
     private static function transport(string $url): TransportInterface
     {
-        return (new OtlpHttpTransportFactory)->create(
+        return (new OtlpHttpTransportFactory())->create(
             $url,
             'application/x-protobuf',
             timeout: self::EXPORT_TIMEOUT_SECONDS,
