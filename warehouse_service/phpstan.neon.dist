@@ -1,0 +1,18 @@
+includes:
+    - vendor/phpstan/phpstan-symfony/extension.neon
+    - vendor/phpstan/phpstan-symfony/rules.neon
+
+parameters:
+    level: 5
+    paths:
+        - bin
+        - config
+        - migrations
+        - public
+        - src
+        - tests
+    excludePaths:
+        - config/reference.php (?)
+    symfony:
+        # Written when the dev cache is built, which "composer install" does.
+        containerXmlPath: var/cache/dev/App_KernelDevDebugContainer.xml

@@ -115,7 +115,11 @@ final class SagaEventHandler implements EventHandler
         if ($reservation->status === ReservationStatus::Confirmed) {
             $this->stock->release($reservation->quantities);
             $this->reservations->changeStatus($event->orderId, ReservationStatus::Canceled);
-            $this->emit(EventType::PRODUCTS_RESERVATION_CANCELED, $event->orderId, ['products' => $reservation->quantities]);
+            $this->emit(
+                EventType::PRODUCTS_RESERVATION_CANCELED,
+                $event->orderId,
+                ['products' => $reservation->quantities],
+            );
             $this->logger->info('Reservation canceled, stock released', $event->logContext());
         }
     }
@@ -126,7 +130,10 @@ final class SagaEventHandler implements EventHandler
             ?? throw new RuntimeException('No reservation exists for this order yet.');
 
         if ($reservation->status !== ReservationStatus::Confirmed) {
-            $this->logger->warning("Cannot ship a reservation in status {$reservation->status->value}", $event->logContext());
+            $this->logger->warning(
+                "Cannot ship a reservation in status {$reservation->status->value}",
+                $event->logContext(),
+            );
 
             return;
         }

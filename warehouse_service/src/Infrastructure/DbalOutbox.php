@@ -20,7 +20,7 @@ final class DbalOutbox implements Outbox
     public function pending(int $limit): array
     {
         $rows = $this->db->fetchAllKeyValue(
-            'SELECT id, payload FROM outbox_messages WHERE published_at IS NULL ORDER BY id LIMIT '.$limit,
+            'SELECT id, payload FROM outbox_messages WHERE published_at IS NULL ORDER BY id LIMIT ' . $limit,
         );
 
         return array_map(EventEnvelope::fromJson(...), $rows);

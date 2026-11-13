@@ -2,6 +2,12 @@
 
 ## 2026-11-13
 
+### chore(warehouse): Add PHPStan and PHP_CodeSniffer
+
+- Add PHPStan with the Symfony extension and PSR-12 checks
+- Add the lint and analyse Composer scripts
+- Update the code to pass the checks
+
 ### chore(payments): Add PHPStan and PHP_CodeSniffer
 
 - Add PHPStan with Larastan and PSR-12 checks

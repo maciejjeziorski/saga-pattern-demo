@@ -13,7 +13,10 @@ final class ReservationRepository
     /** Locks the row until the surrounding transaction ends. */
     public function find(string $orderId): ?Reservation
     {
-        $row = $this->db->fetchAssociative('SELECT status, items FROM reservations WHERE order_id = ? FOR UPDATE', [$orderId]);
+        $row = $this->db->fetchAssociative(
+            'SELECT status, items FROM reservations WHERE order_id = ? FOR UPDATE',
+            [$orderId],
+        );
 
         return $row === false ? null : new Reservation(
             $orderId,
@@ -23,8 +26,12 @@ final class ReservationRepository
     }
 
     /** @param array<string, int> $quantities */
-    public function add(string $orderId, ReservationStatus $status, array $quantities = [], ?string $failureReason = null): void
-    {
+    public function add(
+        string $orderId,
+        ReservationStatus $status,
+        array $quantities = [],
+        ?string $failureReason = null,
+    ): void {
         $this->db->insert('reservations', [
             'order_id' => $orderId,
             'status' => $status->value,

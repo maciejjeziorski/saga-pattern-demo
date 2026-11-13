@@ -124,7 +124,9 @@ final class SagaEventHandlerTest extends KernelTestCase
     public function testPaidProductsThatTurnOutUnavailableAreWrittenOff(): void
     {
         $this->orderCreated([['product' => 'test-widget', 'count' => 2]]);
-        $this->handler(unavailableRate: 100)->handle(EventEnvelope::create(EventType::PAYMENT_ACCEPTED, self::ORDER, 'test'));
+        $this->handler(unavailableRate: 100)->handle(
+            EventEnvelope::create(EventType::PAYMENT_ACCEPTED, self::ORDER, 'test'),
+        );
 
         // Lost goods leave the stock; they are neither available nor reserved.
         self::assertSame([8, 0], $this->stock('test-widget'));

@@ -43,7 +43,10 @@ final class Version20261127000001 extends AbstractMigration
         )');
 
         // Example data for local development.
-        $this->addSql("INSERT INTO stock (product, available) VALUES ('laptop', 10), ('monitor', 20), ('keyboard', 50), ('mouse', 100)");
+        $this->addSql(
+            "INSERT INTO stock (product, available)"
+            . " VALUES ('laptop', 10), ('monitor', 20), ('keyboard', 50), ('mouse', 100)"
+        );
     }
 
     public function down(Schema $schema): void

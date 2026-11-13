@@ -8,7 +8,6 @@ use App\Reservation\SagaEventHandler;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Command\Command;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 #[AsCommand(name: 'saga:consume', description: 'Publish outbox events and consume this service\'s RabbitMQ queue')]
@@ -34,7 +33,5 @@ final class ConsumeEventsCommand
             $this->logger,
             fn () => $this->db->close(),
         ))->run();
-
-        return Command::SUCCESS;
     }
 }
