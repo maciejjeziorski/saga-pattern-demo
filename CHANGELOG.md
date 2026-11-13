@@ -2,6 +2,11 @@
 
 ## 2026-11-13
 
+### chore(web): Update README and Compose for the README page
+
+- Mount README.md into the web UI container
+- Document the README page
+
 ### chore(warehouse): Add PHPStan and PHP_CodeSniffer
 
 - Add PHPStan with the Symfony extension and PSR-12 checks

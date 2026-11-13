@@ -146,7 +146,7 @@ services:
       message_broker:
         condition: service_healthy
 
-  # Browser UI and load test. It has a separate network to each API it calls.
+  # Browser UI, load test and README page. It has a separate network to each API it calls.
   app_web_ui:
     image: python:3.14-alpine
     working_dir: /app
@@ -157,8 +157,10 @@ services:
       - "127.0.0.1:${WEB_UI_PORT:-8000}:8000"
     volumes:
       - ./web_ui:/app:ro
+      - ./README.md:/readme/README.md:ro
     environment:
       PYTHONDONTWRITEBYTECODE: 1
+      README_PATH: /readme/README.md
       ORDERS_URL: http://localhost:${ORDERS_PORT:-8001}
       PAYMENTS_URL: http://localhost:${PAYMENTS_PORT:-8003}
       GRAFANA_URL: http://localhost:${GRAFANA_PORT:-8005}

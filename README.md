@@ -32,6 +32,7 @@ The first start downloads the images and PHP dependencies, creates the Laravel `
 |---|---|
 | Order pages | <http://localhost:8000> |
 | Load test | <http://localhost:8000/load> |
+| This README | <http://localhost:8000/readme> |
 | Observability (Grafana) | <http://localhost:8005> |
 | RabbitMQ (`saga` / `saga_secret`) | <http://localhost:15672> |
 
@@ -90,7 +91,7 @@ Telemetry is not free. In an 800-order comparison, disabling it raised throughpu
 | `db_warehouse` | Database of `app_warehouse` | PostgreSQL 18 | `127.0.0.1:5433` |
 | `db_payments` | Database of `app_payments` | PostgreSQL 18 | `127.0.0.1:5434` |
 | `message_broker` | Broker and web UI | RabbitMQ 4 | `127.0.0.1:5672`, UI at <http://127.0.0.1:15672> |
-| `app_web_ui` | Order pages and load test | Python standard library | <http://127.0.0.1:8000> |
+| `app_web_ui` | Order pages, load test and README page | Python standard library | <http://127.0.0.1:8000> |
 | `observability_grafana` | Observability dashboard | Grafana 13 | <http://127.0.0.1:8005> |
 
 `/` on each service shows a page with its name, endpoints and events. The pages are static text: update them when the endpoints or events change. They are `resources/views/home.blade.php` in the Laravel services and `templates/home.html.twig` in `warehouse_service`.
@@ -113,11 +114,13 @@ Each service runs two containers from one image: `<name>_service` serves HTTP, a
 
 ## Web UI
 
-<http://localhost:8000> has three pages, linked in the menu. **Orders** has three sections: create an order (the form starts with random data, and **Clear** generates a new set), read its details and pay for it; the order ID, payment ID and amount are filled in from the responses. **Open orders** (`/open`) is a live preview of the orders and payments in progress. It starts paused: press the play icon to load it (it turns into pause), and type the refresh interval in seconds next to it (arrow keys step through the allowed values), from 0.1 s to 60 s (0.1 s steps up to 1 s, 1 s steps up to 10 s, then 5 s steps; 1 s by default). Each table shows at most 20 rows by default; a limit selector under it offers 5, 10, 20, 50 or 100. It lists only `CREATED` or `PENDING` work, with the time left before cancellation; finished orders, paid or failed, are not shown. **Load test** (`/load`) runs the load test. Right after creating an order, the payment ID may not be there yet; get the details again.
+<http://localhost:8000> has four pages, linked in the menu. **Orders** has three sections: create an order (the form starts with random data, and **Clear** generates a new set), read its details and pay for it; the order ID, payment ID and amount are filled in from the responses. **Open orders** (`/open`) is a live preview of the orders and payments in progress. It starts paused: press the play icon to load it (it turns into pause), and type the refresh interval in seconds next to it (arrow keys step through the allowed values), from 0.1 s to 60 s (0.1 s steps up to 1 s, 1 s steps up to 10 s, then 5 s steps; 1 s by default). Each table shows at most 20 rows by default; a limit selector under it offers 5, 10, 20, 50 or 100. It lists only `CREATED` or `PENDING` work, with the time left before cancellation; finished orders, paid or failed, are not shown. **Load test** (`/load`) runs the load test. **README** (`/readme`) shows this file, including its diagrams. Right after creating an order, the payment ID may not be there yet; get the details again.
 
 On this page the browser calls `orders_service` and `payments_service` directly, which allow its origin through `config/cors.php`. The load test runs inside the `app_web_ui` container and calls them over their `_web_network`s.
 
-The service is `web_ui/app.py` (server), `load_test.py`, and the pages `index.html` and `load.html`. It uses only Python's standard library. Restart `app_web_ui` after editing it.
+The service is `web_ui/app.py` (server), `load_test.py`, the pages `index.html`, `open.html`, `load.html` and `readme.html`, and their shared menu `nav.html`. The server uses only Python's standard library. Restart `app_web_ui` after editing it.
+
+The README page renders the Markdown in the browser with [marked](https://marked.js.org) and [Mermaid](https://mermaid.js.org), loaded from the jsDelivr CDN, so it needs internet access. Without it, the page shows the plain text. A change to `README.md` shows on reload; if it does not (some editors replace the file, which a single-file mount does not follow), recreate the container with `docker compose up -d --force-recreate app_web_ui`. A plain restart can fail to start it after such a replacement.
 
 ## HTTP API
 
@@ -347,6 +350,7 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 | Application and broker ports bind to `127.0.0.1` | Keeps them off the local network |
 | `app_web_ui` only serves a page and the browser calls the APIs | The UI needs no network path to the services, which stay isolated from each other |
 | Every service is written out in full, with no YAML anchors or `x-` blocks | Project preference for clear definitions, even with repetition |
+| The README page renders Markdown in the browser, with version-pinned and integrity-checked scripts from a CDN | The web UI server needs no packages, and no third-party code is copied into the repository |
 | `php-amqplib` and plain JSON in all three services, not Laravel queues or Symfony Messenger | The two frameworks' message formats do not interoperate |
 | OpenTelemetry with a collector in front of Tempo, Loki and Prometheus | Vendor-neutral instrumentation; the storage can be replaced without touching the services |
 | A separate telemetry network for each service | A shared one would let the services reach each other |
