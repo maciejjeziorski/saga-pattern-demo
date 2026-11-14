@@ -26,8 +26,6 @@
   pre.error { border-left: 3px solid #fb7185; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   @media (max-width: 520px) { .line { grid-template-columns: 1fr 1fr; } }
-  nav { display: flex; gap: 16px; flex-wrap: wrap; }
-  nav a { color: #c7d2fe; }
   table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: .85rem; font-variant-numeric: tabular-nums; }
   th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid #1e293b; }
   th:first-child, td:first-child { text-align: left; }
@@ -41,7 +39,7 @@
 <body>
 <main>
   <header><h1>Load test</h1></header>
-  <nav><a href="/">Orders</a> <a href="/open">Open orders</a> <a href="/load">Load test</a> <a id="grafana" target="_blank" rel="noopener">Observability &#8599;</a></nav>
+  __NAV__
 
   <section>
     <h2>Settings</h2>
@@ -73,7 +71,6 @@
 
 <script>
 const config = __CONFIG__;
-document.querySelector("#grafana").href = config.grafana;
 const $ = selector => document.querySelector(selector);
 const form = $("#settings");
 

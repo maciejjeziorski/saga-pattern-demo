@@ -1,0 +1,18 @@
+<style>
+  nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 14px;
+        background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
+  nav a { padding: 7px 14px; border-radius: 9px; color: #c7d2fe; font-weight: 500; text-decoration: none;
+          white-space: nowrap; }
+  nav a:hover { background: rgba(255,255,255,.08); }
+  nav a:focus-visible { outline: 2px solid #818cf8; outline-offset: -2px; }
+  nav a[aria-current="page"] { background: #818cf8; color: #0b1020; font-weight: 600; }
+  /* Grafana is a separate application, so its link stands apart. */
+  nav a.external { margin-left: auto; }
+</style>
+<nav aria-label="Main">
+  <a href="/">Orders</a>
+  <a href="/open">Open orders</a>
+  <a href="/load">Load test</a>
+  <a href="/readme">README</a>
+  <a class="external" href="__GRAFANA__" target="_blank" rel="noopener">Observability &#8599;</a>
+</nav>

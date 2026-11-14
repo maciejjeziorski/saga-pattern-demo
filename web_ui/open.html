@@ -30,8 +30,6 @@
   pre.error { border-left: 3px solid #fb7185; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   @media (max-width: 520px) { .line { grid-template-columns: 1fr 1fr; } }
-  nav { display: flex; gap: 16px; flex-wrap: wrap; }
-  nav a { color: #c7d2fe; }
   .preview-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .preview-head h2 { margin: 0; }
   .hint { font-size: .8rem; color: #94a3b8; }
@@ -65,7 +63,7 @@
   <header>
     <h1>Saga Shop</h1>
   </header>
-  <nav><a href="/">Orders</a> <a href="/open">Open orders</a> <a href="/load">Load test</a> <a id="grafana" target="_blank" rel="noopener">Observability &#8599;</a></nav>
+  __NAV__
 
   <section>
     <div class="preview-head">
@@ -98,7 +96,6 @@
 
 <script>
 const config = __CONFIG__;
-document.querySelector("#grafana").href = config.grafana;
 
 // Live preview of the orders and payments in progress.
 const openOrders = document.querySelector("#open-orders");

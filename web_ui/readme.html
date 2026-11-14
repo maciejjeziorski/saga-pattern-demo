@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saga Shop - README</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; padding: 32px 16px; font: 15px/1.5 system-ui, sans-serif; color: #e5e7eb;
+         background: radial-gradient(60rem 40rem at 0% 0%, #312e81, transparent 70%), #0b1020; }
+  main { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  h1 { font-size: 2rem; }
+  section { padding: 24px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); overflow-wrap: break-word; }
+  section a { color: #c7d2fe; }
+  section > * + * { margin-top: 12px; }
+  section > h1:first-child { margin-top: 0; }
+  section h2 { margin-top: 28px; font-size: 1.3rem; }
+  section h3 { margin-top: 20px; font-size: 1.05rem; }
+  ul, ol { padding-left: 22px; }
+  code { padding: 1px 5px; border-radius: 5px; background: #020617; font-size: .85em; }
+  pre { padding: 12px; border-radius: 9px; background: #020617; overflow-x: auto; }
+  pre code { padding: 0; }
+  pre.mermaid { text-align: center; }
+  table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .85rem; }
+  th, td { padding: 6px 10px; text-align: left; vertical-align: top; border: 1px solid #1e293b; }
+  th { color: #94a3b8; font-weight: 500; }
+  img { max-width: 100%; }
+  .plain { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>README</h1></header>
+  __NAV__
+
+  <section id="readme" aria-live="polite">Loading...</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@18.4.0/lib/marked.umd.js"
+        integrity="sha384-q0Ed2cIgG59L08dbSZaVh5GSCi24H034ZHkNOQP6BLSNbmwkJR1wgtdzhmCWOcQy" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js"
+        integrity="sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO" crossorigin="anonymous"></script>
+<script>
+const readme = document.querySelector("#readme");
+
+// Without the CDN scripts, the Markdown is shown as it is.
+function showPlain(text) {
+  const pre = document.createElement("pre");
+  pre.className = "plain";
+  pre.textContent = text;
+  readme.replaceChildren(pre);
+}
+
+async function show() {
+  const response = await fetch("/readme.md", { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const text = await response.text();
+  if (!window.marked) return showPlain(text);
+
+  // The README is part of this repository, so its HTML is trusted.
+  readme.innerHTML = marked.parse(text);
+
+  // Links to other files of the repository have no page here: keep only their content.
+  for (const link of readme.querySelectorAll("a[href]")) {
+    if (!/^(https?:|#)/.test(link.getAttribute("href"))) link.replaceWith(...link.childNodes);
+  }
+
+  if (!window.mermaid) return;
+  const diagrams = [...readme.querySelectorAll("code.language-mermaid")].map(code => {
+    const pre = code.parentElement;
+    pre.className = "mermaid";
+    pre.textContent = code.textContent;
+    return pre;
+  });
+  mermaid.initialize({ startOnLoad: false, theme: "dark" });
+  await mermaid.run({ nodes: diagrams });
+}
+
+show().catch(error => {
+  // A failed diagram must not remove the text that is already shown.
+  if (readme.textContent === "Loading...") readme.textContent = `Cannot load the README: ${error.message}`;
+  console.error(error);
+});
+</script>
+</body>
+</html>

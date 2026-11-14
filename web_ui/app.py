@@ -1,11 +1,13 @@
-"""The web UI: the order pages, and the control of the load test.
+"""The web UI: the order pages, the control of the load test and the README.
 
 The order page (/) calls the services from the browser. The load test (/load)
-runs here, in this container, and calls the services itself.
+runs here, in this container, and calls the services itself. The README page
+(/readme) renders the project's README.md in the browser.
 """
 import json
 import os
 import threading
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -18,13 +20,24 @@ CONFIG = {
 }
 
 
-def page(name):
-    html = Path(__file__).with_name(name).read_text(encoding="utf-8")
+def read(name):
+    return Path(__file__).with_name(name).read_text(encoding="utf-8")
+
+
+def page(name, path):
+    """A page with the shared menu, in which the link to its own path is marked."""
+    nav = read("nav.html").replace("__GRAFANA__", escape(CONFIG["grafana"]))
+    nav = nav.replace(f'href="{path}"', f'href="{path}" aria-current="page"')
+    html = read(name).replace("__NAV__", nav)
     return html.replace("__CONFIG__", json.dumps(CONFIG)).encode()
 
 
+# Mounted by docker-compose.yml; the default suits running outside a container.
+README = Path(os.environ.get("README_PATH", Path(__file__).parent.parent / "README.md"))
+
 # Read once at startup: restart the container after editing a page.
-PAGES = {"/": page("index.html"), "/open": page("open.html"), "/load": page("load.html")}
+FILES = {"/": "index.html", "/open": "open.html", "/load": "load.html", "/readme": "readme.html"}
+PAGES = {path: page(name, path) for path, name in FILES.items()}
 
 current = None  # the latest load test; only one runs at a time
 lock = threading.Lock()
@@ -35,6 +48,12 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path in PAGES:
             self.reply(200, PAGES[path], "text/html; charset=utf-8")
+        elif path == "/readme.md":
+            # Read on every request, so edits show without a restart.
+            try:
+                self.reply(200, README.read_bytes(), "text/markdown; charset=utf-8")
+            except OSError:
+                self.send_error(404)
         elif path == "/load/status":
             self.json(200, current.report() if current else None)
         else:

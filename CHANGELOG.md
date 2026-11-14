@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-14
+
+### feat(web): Add README page and shared navigation bar
+
+- Add a page that renders the project README
+- Move the navigation bar into a shared file
+
 ## 2026-11-13
 
 ### chore(web): Update README and Compose for the README page
