@@ -12,12 +12,13 @@
   h1 { font-size: 2rem; }
   section { padding: 24px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
   h2 { font-size: 1.1rem; margin-bottom: 14px; }
+  section a { color: #c7d2fe; }
   form { display: grid; gap: 12px; }
   label { display: grid; gap: 4px; font-size: .8rem; color: #94a3b8; }
   input, select { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid #334155; background: #0f172a; color: inherit; font: inherit; }
   input[readonly] { color: #94a3b8; }
   button { padding: 10px 16px; border: 0; border-radius: 9px; background: #818cf8; color: #0b1020; font: inherit; font-weight: 600; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: wait; }
+  button:disabled { opacity: .5; cursor: default; }
   button.ghost { background: transparent; color: #c7d2fe; border: 1px solid #475569; }
   .line { display: grid; grid-template-columns: 1fr 80px 110px auto; gap: 8px; align-items: end; }
   pre { margin-top: 14px; padding: 12px; border-radius: 9px; background: #020617; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -41,13 +42,18 @@ __NAV__
 <main>
   <header><h1>High load simulation</h1></header>
   <section>
+    <p>Run a simulation to see how the system responds to many orders at once. While it runs, open
+      <a id="monitoring" target="_blank" rel="noopener">Monitoring &#8599;</a> to watch request rates, errors and queues,
+      and <a href="/open" target="_blank" rel="noopener">Browse &#8599;</a> (press play) to follow the orders in progress.</p>
+  </section>
+  <section>
     <h2>Settings</h2>
     <form id="settings">
       <label>Orders <input name="orders" type="number" min="1" max="100000" required value="200"></label>
       <label>Concurrent customers <input name="concurrency" type="number" min="1" max="200" required value="20"></label>
       <label>Orders with an unknown product, % <input name="out_of_stock_percent" type="number" min="0" max="100" required value="5"></label>
       <label>Orders over the payment limit, % <input name="over_limit_percent" type="number" min="0" max="100" required value="5"></label>
-      <label>Seconds to wait for each step <input name="saga_timeout" type="number" min="1" max="600" required value="60"></label>
+      <label>Seconds to wait for each step <input name="saga_timeout" type="number" min="1" max="600" required value="15"></label>
       <label class="check"><input name="pay" type="checkbox" checked> Pay for the orders</label>
       <div class="actions">
         <button id="start">Start</button>
@@ -93,8 +99,9 @@ function show(report) {
   $("#summary").textContent = `${report.orders_finished} of ${report.settings.orders} orders in ${report.seconds} s `
     + `(${report.orders_per_second} orders/s, ${report.requests} requests, ${report.requests_per_second} requests/s)`;
   table($("#outcomes"), ["Order outcome", "Orders"], Object.entries(report.outcomes));
-  table($("#latency"), ["Duration, ms", "Count", "p50", "p95", "p99", "max"],
-    Object.entries(report.latency_ms).map(([name, l]) => [name, l.count, l.p50, l.p95, l.p99, l.max]));
+  table($("#latency"), ["Duration", "Count", "p50", "p95", "p99", "max"],
+    Object.entries(report.latency_ms).map(([name, l]) =>
+      [name, l.count, ...[l.p50, l.p95, l.p99, l.max].map(ms => `${ms} ms`)]));
   table($("#statuses"), ["Response", "Count"], Object.entries(report.statuses));
   $("#problems").textContent = report.problems.join("\n");
 }
@@ -108,19 +115,48 @@ async function call(path, body) {
   return data;
 }
 
+// The status is polled only while a test is running.
+let timer;
+let running = false;
+
+function follow(isRunning) {
+  running = isRunning;
+  clearTimeout(timer);
+  if (running) timer = setTimeout(poll, 1000);
+}
+
+function update(report) {
+  show(report);
+  follow(!!report?.running);
+}
+
 async function run(action) {
   try {
-    show(await action());
+    update(await action());
     $("#message").textContent = "";
+  } catch (error) {
+    $("#message").textContent = error.message;
+    // A failed request says nothing about the test, so keep following a running one.
+    follow(running);
+  }
+}
+
+const poll = () => run(() => call("/load/status"));
+
+// On opening the page, show a test only if it is still running, not the results of an earlier one.
+async function resume() {
+  try {
+    const report = await call("/load/status");
+    if (report?.running) update(report);
   } catch (error) {
     $("#message").textContent = error.message;
   }
 }
 
-form.onsubmit = event => {
+form.onsubmit = async event => {
   event.preventDefault();
   const number = name => Number(form.elements[name].value);
-  run(() => call("/load/start", {
+  await run(() => call("/load/start", {
     orders: number("orders"),
     concurrency: number("concurrency"),
     out_of_stock_percent: number("out_of_stock_percent"),
@@ -128,14 +164,13 @@ form.onsubmit = event => {
     saga_timeout: number("saga_timeout"),
     pay: form.elements.pay.checked,
   }));
+  // Refused because a test started elsewhere is still running: show that one.
+  if (!running) resume();
 };
 $("#stop").onclick = () => run(() => call("/load/stop", {}));
 
-async function poll() {
-  await run(() => call("/load/status"));
-  setTimeout(poll, 1000);
-}
-poll();
+$("#monitoring").href = config.grafana;
+resume();
 </script>
 </body>
 </html>

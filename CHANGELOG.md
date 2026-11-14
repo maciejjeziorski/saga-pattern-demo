@@ -2,6 +2,16 @@
 
 ## 2026-11-14
 
+### feat(web): Improve the high load simulation page
+
+- Add a short introduction with links to Monitoring and Browse that open in a new tab
+- Request the status only while a test is running
+- Stop showing the results of a finished test when the page is opened again
+- Show the normal cursor over disabled buttons
+- Add the ms unit to the duration values
+- Lower the default wait for each step from 60 to 15 seconds
+- Describe the status requests in the README
+
 ### fix: Change docker containers restart policy
 
 - Remove 'restart: unless-stopped' from the workers and observability services

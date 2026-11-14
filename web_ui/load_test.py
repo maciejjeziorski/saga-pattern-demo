@@ -35,7 +35,7 @@ class Settings:
     out_of_stock_percent: int = 5  # ordering an unknown product
     over_limit_percent: int = 5  # an amount the payment service refuses
     pay: bool = True
-    saga_timeout: int = 60  # seconds to wait for each step of an order
+    saga_timeout: int = 15  # seconds to wait for each step of an order
 
     LIMITS = {
         "orders": (1, 100_000),
