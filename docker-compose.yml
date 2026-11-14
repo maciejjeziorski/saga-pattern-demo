@@ -184,7 +184,6 @@ services:
     command: ["sh", "-c", "php artisan migrate --force && exec php artisan saga:consume"]
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
-    restart: unless-stopped
     volumes:
       - ./orders_service:/var/www/html
     environment:
@@ -222,7 +221,6 @@ services:
     command: ["sh", "-c", "php bin/console doctrine:migrations:migrate --no-interaction && exec php bin/console saga:consume --no-debug"]
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
-    restart: unless-stopped
     volumes:
       - ./warehouse_service:/var/www/html
     environment:
@@ -251,7 +249,6 @@ services:
     command: ["sh", "-c", "php artisan migrate --force && exec php artisan saga:consume"]
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     init: true
-    restart: unless-stopped
     volumes:
       - ./payments_service:/var/www/html
     environment:
@@ -372,7 +369,6 @@ services:
   observability_collector:
     image: otel/opentelemetry-collector-contrib:0.166.0
     command: ["--config=/etc/otel-collector.yaml"]
-    restart: unless-stopped
     volumes:
       - ./observability/otel-collector.yaml:/etc/otel-collector.yaml:ro
     # The services use the hyphenated alias: PHP's URL validation rejects underscores in host
@@ -391,7 +387,6 @@ services:
   observability_tempo:
     image: grafana/tempo:3.0.0
     command: ["-config.file=/etc/tempo.yaml"]
-    restart: unless-stopped
     volumes:
       - ./observability/tempo.yaml:/etc/tempo.yaml:ro
     networks:
@@ -400,7 +395,6 @@ services:
   # Logs
   observability_loki:
     image: grafana/loki:3.7.11
-    restart: unless-stopped
     networks:
       - observability_network
 
@@ -412,7 +406,6 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=7d
       - --web.enable-otlp-receiver
-    restart: unless-stopped
     volumes:
       - ./observability/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
     networks:
@@ -420,7 +413,6 @@ services:
 
   observability_grafana:
     image: grafana/grafana:13.3.2
-    restart: unless-stopped
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-8005}:3000"
     environment:

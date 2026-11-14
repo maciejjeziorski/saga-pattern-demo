@@ -2,6 +2,10 @@
 
 ## 2026-11-14
 
+### fix: Change docker containers restart policy
+
+- Remove 'restart: unless-stopped' from the workers and observability services
+
 ### chore(web): Update README for the sidebar menu and Databases page
 
 - Describe the sidebar menu and the five pages
