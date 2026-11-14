@@ -2,6 +2,12 @@
 
 ## 2026-11-14
 
+### chore(web): Update README for the sidebar menu and Databases page
+
+- Describe the sidebar menu and the five pages
+- List the Databases page among the web UI files
+- Rename Observability to Monitoring in the links table
+
 ### feat(web): Add sidebar menu and Databases page
 
 - Replace the top navigation bar with a grouped sidebar
