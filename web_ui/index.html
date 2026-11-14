@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Saga Shop</title>
+<title>Saga Shop - Order creation wizard</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { min-height: 100vh; padding: 32px 16px; font: 15px/1.5 system-ui, sans-serif; color: #e5e7eb;
@@ -12,6 +12,8 @@
   h1 { font-size: 2rem; }
   section { padding: 24px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
   h2 { font-size: 1.1rem; margin-bottom: 14px; }
+  .hint { margin: -6px 0 16px; font-size: .85rem; color: #94a3b8; }
+  .hint:last-child { margin-bottom: 0; }
   form { display: grid; gap: 12px; }
   label { display: grid; gap: 4px; font-size: .8rem; color: #94a3b8; }
   input, select { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid #334155; background: #0f172a; color: inherit; font: inherit; }
@@ -29,15 +31,15 @@
 </style>
 </head>
 <body>
+__NAV__
 <main>
   <header>
-    <h1>Saga Shop</h1>
-    <button type="button" class="ghost" id="clear">Clear</button>
+    <h1>Order creation wizard</h1>
+    <button type="button" class="ghost" id="clear">Clear &amp; repopulate form</button>
   </header>
-  __NAV__
-
   <section>
     <h2>1. Create an order</h2>
+    <p class="hint">Send a new order. The form is already filled with random data, which you can change; the total is calculated for you. The answer contains the order ID, which is copied to step 2.</p>
     <form id="create">
       <label>Customer name <input name="customer_name" required value="Jane Doe"></label>
       <label>Customer email <input name="customer_email" type="email" required value="jane@example.com"></label>
@@ -52,6 +54,7 @@
 
   <section>
     <h2>2. Order details</h2>
+    <p class="hint">Read the order and its status. It starts as CREATED and becomes PENDING once it is confirmed and can be paid. Then the payment ID and amount are copied to step 3. If they are missing, get the details again.</p>
     <form id="details">
       <label>Order ID <input name="order_id" required></label>
       <button>Get details</button>
@@ -61,6 +64,7 @@
 
   <section>
     <h2>3. Pay for the order</h2>
+    <p class="hint">Send the payment. A declined payment can be retried. An unpaid order is cancelled after a time limit (60 seconds by default).</p>
     <form id="pay">
       <label>Payment ID <input name="payment_id" required></label>
       <label>Amount <input name="amount" type="number" min="0.01" step="0.01" required></label>
@@ -74,6 +78,11 @@
       <button>Send payment</button>
     </form>
     <pre id="pay-result" aria-live="polite"></pre>
+  </section>
+
+  <section>
+    <h2>4. Check the result</h2>
+    <p class="hint">After paying for the order, go back to step 2 and get the details again. The information, especially the status, will be updated: PAID, or FAILED with a refund if the products turn out to be unavailable.</p>
   </section>
 </main>
 

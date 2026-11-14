@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saga Shop - Databases</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; padding: 32px 16px; font: 15px/1.5 system-ui, sans-serif; color: #e5e7eb;
+         background: radial-gradient(60rem 40rem at 0% 0%, #312e81, transparent 70%), #0b1020; }
+  main { max-width: 680px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  h1 { font-size: 2rem; }
+  section { padding: 24px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); overflow-wrap: anywhere; }
+  section > * + * { margin-top: 12px; }
+  h2 { font-size: 1.1rem; }
+  .hint { font-size: .8rem; color: #94a3b8; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: .85rem; }
+  dt { color: #94a3b8; }
+  code { padding: 1px 5px; border-radius: 5px; background: #020617; font-size: .85em; user-select: all; }
+</style>
+</head>
+<body>
+__NAV__
+<main>
+  <header><h1>Databases</h1></header>
+
+  <section>
+    <p>Each microservice has its own database. <strong>Recommended:</strong> enter the details below in the database
+      tool of your IDE (JetBrains IDEs such as PhpStorm or DataGrip, VS Code with a database extension, etc.).</p>
+    <p class="hint">These are the default values for local development. If you changed them in <code>.env</code>,
+      use your own. Never use these passwords in production.</p>
+  </section>
+
+  <!-- Static on purpose: update it together with docker-compose.yml and .env.example. -->
+  <section>
+    <h2>Orders database</h2>
+    <p class="hint">MySQL 8.4, used by the orders service</p>
+    <dl>
+      <dt>Host</dt><dd><code>127.0.0.1</code></dd>
+      <dt>Port</dt><dd><code>3306</code></dd>
+      <dt>Database</dt><dd><code>orders</code></dd>
+      <dt>User</dt><dd><code>orders</code></dd>
+      <dt>Password</dt><dd><code>orders_secret</code></dd>
+      <dt>JDBC URL</dt><dd><code>jdbc:mysql://127.0.0.1:3306/orders</code></dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Warehouse database</h2>
+    <p class="hint">PostgreSQL 18, used by the warehouse service</p>
+    <dl>
+      <dt>Host</dt><dd><code>127.0.0.1</code></dd>
+      <dt>Port</dt><dd><code>5433</code></dd>
+      <dt>Database</dt><dd><code>warehouse</code></dd>
+      <dt>User</dt><dd><code>warehouse</code></dd>
+      <dt>Password</dt><dd><code>warehouse_secret</code></dd>
+      <dt>JDBC URL</dt><dd><code>jdbc:postgresql://127.0.0.1:5433/warehouse</code></dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Payments database</h2>
+    <p class="hint">PostgreSQL 18, used by the payments service</p>
+    <dl>
+      <dt>Host</dt><dd><code>127.0.0.1</code></dd>
+      <dt>Port</dt><dd><code>5434</code></dd>
+      <dt>Database</dt><dd><code>payments</code></dd>
+      <dt>User</dt><dd><code>payments</code></dd>
+      <dt>Password</dt><dd><code>payments_secret</code></dd>
+      <dt>JDBC URL</dt><dd><code>jdbc:postgresql://127.0.0.1:5434/payments</code></dd>
+    </dl>
+  </section>
+</main>
+</body>
+</html>

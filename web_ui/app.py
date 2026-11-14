@@ -2,7 +2,8 @@
 
 The order page (/) calls the services from the browser. The load test (/load)
 runs here, in this container, and calls the services itself. The README page
-(/readme) renders the project's README.md in the browser.
+(/readme) renders the project's README.md in the browser. The databases page
+(/databases) is static text: how to connect to the databases.
 """
 import json
 import os
@@ -16,7 +17,9 @@ from load_test import LoadTest, Settings
 CONFIG = {
     "orders": os.environ.get("ORDERS_URL", "http://localhost:8001"),
     "payments": os.environ.get("PAYMENTS_URL", "http://localhost:8003"),
+    "warehouse": os.environ.get("WAREHOUSE_URL", "http://localhost:8002"),
     "grafana": os.environ.get("GRAFANA_URL", "http://localhost:8005"),
+    "rabbitmq": os.environ.get("RABBITMQ_UI_URL", "http://localhost:15672"),
 }
 
 
@@ -26,7 +29,9 @@ def read(name):
 
 def page(name, path):
     """A page with the shared menu, in which the link to its own path is marked."""
-    nav = read("nav.html").replace("__GRAFANA__", escape(CONFIG["grafana"]))
+    nav = read("nav.html")
+    for key, url in CONFIG.items():
+        nav = nav.replace(f"__{key.upper()}__", escape(url))
     nav = nav.replace(f'href="{path}"', f'href="{path}" aria-current="page"')
     html = read(name).replace("__NAV__", nav)
     return html.replace("__CONFIG__", json.dumps(CONFIG)).encode()
@@ -36,7 +41,8 @@ def page(name, path):
 README = Path(os.environ.get("README_PATH", Path(__file__).parent.parent / "README.md"))
 
 # Read once at startup: restart the container after editing a page.
-FILES = {"/": "index.html", "/open": "open.html", "/load": "load.html", "/readme": "readme.html"}
+FILES = {"/": "index.html", "/open": "open.html", "/load": "load.html",
+         "/databases": "databases.html", "/readme": "readme.html"}
 PAGES = {path: page(name, path) for path, name in FILES.items()}
 
 current = None  # the latest load test; only one runs at a time

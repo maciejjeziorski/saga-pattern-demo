@@ -163,7 +163,9 @@ services:
       README_PATH: /readme/README.md
       ORDERS_URL: http://localhost:${ORDERS_PORT:-8001}
       PAYMENTS_URL: http://localhost:${PAYMENTS_PORT:-8003}
+      WAREHOUSE_URL: http://localhost:${WAREHOUSE_PORT:-8002}
       GRAFANA_URL: http://localhost:${GRAFANA_PORT:-8005}
+      RABBITMQ_UI_URL: http://localhost:${RABBITMQ_UI_PORT:-15672}
       # The load test calls the services directly, over the networks below.
       ORDERS_INTERNAL_URL: http://app_orders:8000
       PAYMENTS_INTERNAL_URL: http://app_payments:8000

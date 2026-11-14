@@ -2,6 +2,15 @@
 
 ## 2026-11-14
 
+### feat(web): Add sidebar menu and Databases page
+
+- Replace the top navigation bar with a grouped sidebar
+- Link the services, the message broker and Grafana from the menu
+- Add a page with the database connection details
+- Rename the page headings to match the menu
+- Describe the steps of the order creation wizard
+- Pass the warehouse and RabbitMQ UI addresses to the web UI
+
 ### feat(web): Add README page and shared navigation bar
 
 - Add a page that renders the project README
