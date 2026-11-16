@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Messaging\EventEnvelope;
 use App\Messaging\EventType;
 use App\Messaging\Outbox;
+use App\Models\Order;
 use App\Services\SagaEventHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -217,6 +218,67 @@ class OrderSagaTest extends TestCase
         $this->assertNotNull($response->json('data.0.expires_at'));
 
         $this->getJson('/orders?limit=1')->assertJsonCount(1, 'data')->assertJsonPath('total', 2);
+    }
+
+    public function testAllOrdersArePaginatedNewestFirst(): void
+    {
+        $ids = [];
+
+        for ($i = 0; $i < 6; $i++) {
+            $ids[] = $this->createOrder();
+            $this->travel(1)->seconds();
+        }
+
+        $this->getJson('/orders/all')->assertOk()->assertJsonCount(6, 'data')->assertJsonPath('meta.per_page', 20);
+
+        $this->getJson('/orders/all?per_page=5&page=2')
+            ->assertJsonPath('meta.total', 6)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('data.*.order_id', [$ids[0]]);
+
+        $this->getJson('/orders/all?per_page=7')->assertUnprocessable()->assertJsonValidationErrors('per_page');
+    }
+
+    public function testAllOrdersCanBeFiltered(): void
+    {
+        $failed = $this->createOrder();
+        $this->receive(EventType::PAYMENT_FAILED, $failed, ['reason' => 'too large']);
+        $created = $this->createOrder();
+
+        $matches = fn (array $filters) => $this->getJson('/orders/all?' . http_build_query($filters))
+            ->assertOk()
+            ->json('data.*.order_id');
+
+        $this->assertSame([$failed], $matches(['status' => 'FAILED']));
+        $this->assertSame([$created], $matches(['order_id' => substr($created, -12)]));
+        $this->assertCount(2, $matches(['customer_name' => 'an', 'customer_email' => 'jane@']));
+        $this->assertSame([], $matches(['customer_name' => '%']));
+        $this->assertSame([], $matches(['customer_email' => 'j_ne']));
+        $this->assertCount(2, $matches(['total_min' => 49.98, 'total_max' => 49.98]));
+        $this->assertSame([], $matches(['total_min' => 49.99]));
+        $this->assertCount(2, $matches(['created_from' => now()->subMinute()->toIso8601String()]));
+        $this->assertSame([], $matches(['created_to' => now()->subMinute()->toIso8601String()]));
+    }
+
+    public function testTheListOfAllOrdersLeavesTheDetailsOut(): void
+    {
+        $this->createOrder();
+
+        $this->getJson('/orders/all')
+            ->assertJsonPath('data.0.total_price', 49.98)
+            ->assertJsonMissingPath('data.0.products')
+            ->assertJsonMissingPath('data.0.payment');
+    }
+
+    public function testLoadTestOrdersCanBeExcluded(): void
+    {
+        $real = $this->createOrder();
+        $load = $this->createOrder();
+        Order::whereKey($load)->update(['customer_email' => 'load@example.com']);
+
+        $this->getJson('/orders/all')->assertJsonPath('meta.total', 2);
+        $this->getJson('/orders/all?exclude_load_tests=0')->assertJsonPath('meta.total', 2);
+        $this->getJson('/orders/all?exclude_load_tests=1')->assertJsonPath('data.*.order_id', [$real]);
     }
 
     public function testItRejectsAWrongTotal(): void

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-16
+
+### feat(orders): Add a list of all orders with filters and pagination
+
+- Add GET /orders/all, newest first, with 5 to 100 orders per page
+- Filter by order ID, customer name, email, status, total and creation date
+- Allow load test orders to be excluded
+- Return only summary fields, leaving the details to GET /orders/{id}
+- List the endpoint on the service home page and in the README
+- Add tests
+
 ## 2026-11-14
 
 ### feat(web): Improve the high load simulation page
