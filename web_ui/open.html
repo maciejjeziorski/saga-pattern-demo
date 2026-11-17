@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Saga Shop - Browse</title>
+<title>Saga Shop - Orders overview</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  /* The glow is red while the preview is paused and green while it runs. */
+  /* The glow is red while the preview is paused and green while it runs; the list of all orders has neither. */
   @property --glow { syntax: "<color>"; inherits: true; initial-value: #7f1d1d; }
   body { --glow: #7f1d1d; transition: --glow .6s; min-height: 100vh; padding: 32px 16px; font: 15px/1.5 system-ui, sans-serif; color: #e5e7eb;
          background: radial-gradient(60rem 40rem at 0% 0%, var(--glow), transparent 70%), #0b1020; }
   body.running { --glow: #065f46; }
+  body.all { --glow: #312e81; }
   section { position: relative; }
-  main { max-width: 680px; margin: 0 auto; display: grid; gap: 20px; }
+  main { width: 100%; min-width: 0; max-width: 1280px; margin: 0 auto; display: grid; gap: 20px; }
   h1 { font-size: 2rem; }
   section { padding: 24px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
   h2 { font-size: 1.1rem; margin-bottom: 14px; }
@@ -21,9 +22,10 @@
   input, select { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid #334155; background: #0f172a; color: inherit; font: inherit; }
   input[readonly] { color: #94a3b8; }
   button { padding: 10px 16px; border: 0; border-radius: 9px; background: #818cf8; color: #0b1020; font: inherit; font-weight: 600; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: wait; }
+  button:disabled { opacity: .5; cursor: default; }
   button.ghost { background: transparent; color: #c7d2fe; border: 1px solid #475569; }
   .line { display: grid; grid-template-columns: 1fr 80px 110px auto; gap: 8px; align-items: end; }
+  main > * { min-width: 0; }
   pre { margin-top: 14px; padding: 12px; border-radius: 9px; background: #020617; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   pre:empty { display: none; }
   pre.ok { border-left: 3px solid #34d399; }
@@ -56,15 +58,43 @@
   .badge { padding: 1px 8px; border-radius: 99px; background: #1e293b; }
   .badge.CREATED { color: #fbbf24; }
   .badge.PENDING { color: #38bdf8; }
+  .badge.PAID { color: #34d399; }
+  .badge.FAILED { color: #fb7185; }
+  td.id { font-family: ui-monospace, monospace; }
+  td.wrap { white-space: normal; min-width: 12em; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .tabs button { background: transparent; color: #94a3b8; border-radius: 9px 9px 0 0; border-bottom: 2px solid transparent; }
+  .tabs button[aria-selected="true"] { color: #c7d2fe; border-bottom-color: #818cf8; }
+  .filters { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-items: end; margin-bottom: 16px; }
+  .filters .actions { display: flex; gap: 10px; }
+  .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pager button, .pager select { height: 32px; }
+  .pager button { padding: 0 10px; }
+  /* The label sits beside its field, so the field lines up with the buttons next to it. */
+  .foot label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .foot select { width: auto; }
+  .filters .check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+  .check input { width: auto; }
+  td button { padding: 2px 10px; font-size: .8rem; }
+  dialog { margin: auto; width: min(680px, calc(100% - 32px)); max-height: calc(100vh - 32px); padding: 24px; overflow-y: auto;
+           border: 1px solid #334155; border-radius: 18px; background: #0f172a; color: #e5e7eb; }
+  dialog::backdrop { background: rgba(2,6,23,.75); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin-top: 12px; font-size: .85rem; }
+  dt { color: #94a3b8; }
+  dd { overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
 __NAV__
 <main>
   <header>
-    <h1>Browse</h1>
+    <h1>Orders overview</h1>
   </header>
-  <section>
+  <div class="tabs" role="tablist" aria-label="Orders">
+    <button type="button" role="tab" id="tab-live" aria-controls="panel-live">In progress</button>
+    <button type="button" role="tab" id="tab-all" aria-controls="panel-all">All orders</button>
+  </div>
+  <section id="panel-live" role="tabpanel" aria-labelledby="tab-live" hidden>
     <div class="preview-head">
       <h2>Open orders and payments</h2>
       <div class="group">
@@ -91,7 +121,51 @@ __NAV__
     <div class="foot"><span id="payments-count"></span>
       <label>Limit <select id="payments-limit" aria-label="Maximum number of payments shown"></select></label></div>
   </section>
+  <section id="panel-all" role="tabpanel" aria-labelledby="tab-all" hidden>
+    <form id="filters" class="filters">
+      <label>Order ID (any part) <input name="order_id" maxlength="36" autocomplete="off"></label>
+      <label>Customer name <input name="customer_name" maxlength="255" autocomplete="off"></label>
+      <label>Customer email <input name="customer_email" maxlength="255" autocomplete="off"></label>
+      <label>Status <select name="status">
+        <option value="">Any</option><option>CREATED</option><option>PENDING</option><option>PAID</option><option>FAILED</option>
+      </select></label>
+      <label>Total from <input name="total_min" type="number" min="0" step="0.01"></label>
+      <label>Total to <input name="total_max" type="number" min="0" step="0.01"></label>
+      <label>Created from <input name="created_from" type="date"></label>
+      <label>Created to <input name="created_to" type="date"></label>
+      <label class="check" title="Hides the orders of load@example.com">
+        <input name="exclude_load_tests" type="checkbox" value="1"> Exclude load tests</label>
+      <div class="actions">
+        <button>Search</button>
+        <button type="button" class="ghost" id="reset">Clear</button>
+      </div>
+    </form>
+    <pre id="all-error" class="error" aria-live="polite"></pre>
+    <div class="scroll"><table>
+      <thead><tr><th>Order</th><th>Customer</th><th>Email</th><th>Total</th><th>Status</th><th>Created</th><th>Failure reason</th><th>Details</th></tr></thead>
+      <tbody id="all-orders"></tbody>
+    </table></div>
+    <div class="foot">
+      <span id="all-count" aria-live="polite"></span>
+      <div class="pager">
+        <button type="button" class="ghost" id="first">First</button>
+        <button type="button" class="ghost" id="previous">Previous</button>
+        <span id="page-number"></span>
+        <button type="button" class="ghost" id="next">Next</button>
+        <button type="button" class="ghost" id="last">Last</button>
+        <label>Per page <select id="per-page" aria-label="Orders per page"></select></label>
+      </div>
+    </div>
+  </section>
 </main>
+
+<dialog id="details" aria-labelledby="details-title">
+  <div class="preview-head">
+    <h2 id="details-title">Order details</h2>
+    <button type="button" class="ghost" id="details-close">Close</button>
+  </div>
+  <div id="details-body" aria-live="polite"></div>
+</dialog>
 
 <script>
 const config = __CONFIG__;
@@ -146,7 +220,11 @@ function badge(status) {
   return span;
 }
 
-const shortId = id => id.slice(0, 8);
+// IDs are shown in full: a UUIDv7 begins with the time, so records of one day start alike.
+function idCells(tr, ...columns) {
+  for (const column of columns) tr.cells[column].className = "id";
+  return tr;
+}
 
 function secondsLeft(order) {
   return order.expires_at ? Math.max(0, Math.round((new Date(order.expires_at) - Date.now()) / 1000)) + " s" : "";
@@ -154,21 +232,17 @@ function secondsLeft(order) {
 
 function renderOrders() {
   openOrders.replaceChildren(...(orders.length ? orders.map(order => {
-    const tr = row(
-      [shortId(order.order_id), order.customer_name, order.total_price.toFixed(2), badge(order.status), secondsLeft(order)]
-    );
-    tr.title = order.order_id;
-    return tr;
+    return idCells(row(
+      [order.order_id, order.customer_name, order.total_price.toFixed(2), badge(order.status), secondsLeft(order)]
+    ), 0);
   }) : [emptyRow(5, "No open orders")]));
 }
 
 function renderPayments() {
   openPayments.replaceChildren(...(payments.length ? payments.map(payment => {
-    const tr = row(
-      [shortId(payment.payment_id), shortId(payment.order_id), payment.amount.toFixed(2), badge(payment.status)]
-    );
-    tr.title = payment.payment_id;
-    return tr;
+    return idCells(row(
+      [payment.payment_id, payment.order_id, payment.amount.toFixed(2), badge(payment.status)]
+    ), 0, 1);
   }) : [emptyRow(4, "No open payments")]));
 }
 
@@ -275,6 +349,179 @@ setInterval(() => { if (running && orders.length) renderOrders(); }, 1000);
 toggle.innerHTML = ICONS.play;
 openOrders.replaceChildren(emptyRow(5, "Paused. Press play to load."));
 openPayments.replaceChildren(emptyRow(4, "Paused. Press play to load."));
+
+// All orders: loaded when the tab is first shown and on each search or page change, never on a timer.
+const filterForm = document.querySelector("#filters");
+const allOrders = document.querySelector("#all-orders");
+const perPage = document.querySelector("#per-page");
+const pageButtons = ["first", "previous", "next", "last"].map(id => document.querySelector(`#${id}`));
+perPage.replaceChildren(...LIMITS.map(n => new Option(n, n)));
+perPage.value = "20";
+// The filters of the last search; edits in the form apply only on the next one.
+let filters = {};
+let page = 1;
+let lastPage = 1;
+let request = 0;
+let allLoaded = false;
+
+function readFilters() {
+  const values = Object.fromEntries([...new FormData(filterForm)].filter(([, value]) => value.trim() !== ""));
+  // The dates are whole days in the browser's time zone.
+  if (values.created_from) values.created_from = new Date(`${values.created_from}T00:00:00`).toISOString();
+  if (values.created_to) values.created_to = new Date(`${values.created_to}T23:59:59.999`).toISOString();
+  return values;
+}
+
+function renderPager(total) {
+  document.querySelector("#all-count").textContent = total === null ? "" : `${total} orders`;
+  document.querySelector("#page-number").textContent = total === null ? "" : `Page ${page} of ${lastPage}`;
+  const [first, previous, next, last] = pageButtons;
+  first.disabled = previous.disabled = total === null || page <= 1;
+  next.disabled = last.disabled = total === null || page >= lastPage;
+}
+
+async function loadAll(wanted) {
+  const mine = ++request;
+  allLoaded = true;
+  const error = document.querySelector("#all-error");
+  const query = new URLSearchParams({ ...filters, page: wanted, per_page: perPage.value });
+  for (const button of pageButtons) button.disabled = true;
+  try {
+    const response = await fetch(`${config.orders}/orders/all?${query}`, { headers: { Accept: "application/json" } });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.message || `HTTP ${response.status}`);
+    if (mine !== request) return;
+    [page, lastPage] = [body.meta.current_page, body.meta.last_page];
+    // The page can be past the end if there are fewer orders than before.
+    if (page > lastPage) return loadAll(lastPage);
+    allOrders.replaceChildren(...(body.data.length ? body.data.map(order => {
+      const tr = idCells(row([
+        order.order_id, order.customer_name, order.customer_email,
+        order.total_price.toFixed(2), badge(order.status), new Date(order.created_at).toLocaleString(),
+        order.failure_reason ?? "", detailsButton(order.order_id),
+      ]), 0);
+      tr.cells[6].className = "wrap";
+      return tr;
+    }) : [emptyRow(8, "No matching orders")]));
+    error.textContent = "";
+    renderPager(body.meta.total);
+  } catch (problem) {
+    if (mine !== request) return;
+    allLoaded = false;
+    allOrders.replaceChildren(emptyRow(8, "Not loaded"));
+    error.textContent = `Cannot load: ${problem.message}`;
+    renderPager(null);
+  }
+}
+
+filterForm.onsubmit = event => {
+  event.preventDefault();
+  filters = readFilters();
+  loadAll(1);
+};
+document.querySelector("#reset").onclick = () => {
+  filterForm.reset();
+  filters = {};
+  loadAll(1);
+};
+perPage.onchange = () => loadAll(1);
+const targets = [() => 1, () => page - 1, () => page + 1, () => lastPage];
+pageButtons.forEach((button, i) => button.onclick = () => loadAll(targets[i]()));
+renderPager(null);
+
+// The details of one order are requested only when its button is pressed.
+const dialog = document.querySelector("#details");
+const detailsBody = document.querySelector("#details-body");
+let detailsRequest = 0;
+
+function detailsButton(id) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "ghost";
+  button.textContent = "View";
+  button.setAttribute("aria-label", `View details of order ${id}`);
+  button.onclick = () => showDetails(id);
+  return button;
+}
+
+function element(tag, text) {
+  return Object.assign(document.createElement(tag), { textContent: text });
+}
+
+function list(entries) {
+  const dl = document.createElement("dl");
+  for (const [term, value] of entries) dl.append(element("dt", term), element("dd", value ?? "—"));
+  return dl;
+}
+
+const time = value => value ? new Date(value).toLocaleString() : null;
+
+function renderDetails(order) {
+  const attempt = order.last_payment_attempt;
+  const products = document.createElement("table");
+  const head = document.createElement("tr");
+  head.append(...["Product", "Count", "Unit price"].map(text => element("th", text)));
+  products.append(head, ...order.products.map(line => row([line.product, line.count, line.unit_price.toFixed(2)])));
+  const scroll = document.createElement("div");
+  scroll.className = "scroll";
+  scroll.append(products);
+  detailsBody.replaceChildren(
+    list([
+      ["Order ID", order.order_id], ["Status", order.status], ["Failure reason", order.failure_reason],
+      ["Customer", order.customer_name], ["Email", order.customer_email],
+      ["Delivery price", order.delivery_price.toFixed(2)], ["Total price", order.total_price.toFixed(2)],
+      ["Created", time(order.created_at)], ["Updated", time(order.updated_at)], ["Cancelled at", time(order.expires_at)],
+    ]),
+    element("h3", "Products"), scroll,
+    element("h3", "Payment"),
+    list([["Payment ID", order.payment?.payment_id], ["Payment URL", order.payment?.payment_url]]),
+    element("h3", "Last payment attempt"),
+    attempt ? list([
+      ["Result", attempt.success ? "Accepted" : "Rejected"], ["Method", attempt.payment_method],
+      ["Time", time(attempt.timestamp)], ["Failure reason", attempt.failure_reason],
+    ]) : element("p", "None"),
+  );
+}
+
+async function showDetails(id) {
+  const mine = ++detailsRequest;
+  detailsBody.replaceChildren(element("p", "Loading…"));
+  dialog.showModal();
+  try {
+    const response = await fetch(`${config.orders}/orders/${id}`, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const order = await response.json();
+    if (mine === detailsRequest) renderDetails(order);
+  } catch (problem) {
+    if (mine === detailsRequest) detailsBody.replaceChildren(element("p", `Cannot load: ${problem.message}`));
+  }
+}
+
+document.querySelector("#details-close").onclick = () => dialog.close();
+// A click on the backdrop reaches the dialog itself, outside its box.
+dialog.onclick = event => {
+  const box = dialog.getBoundingClientRect();
+  const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+  if (event.target === dialog && !inside) dialog.close();
+};
+
+// The tab is kept in the address, so a reload stays on it.
+function showTab() {
+  const all = location.hash === "#all";
+  for (const [name, selected] of [["live", !all], ["all", all]]) {
+    document.querySelector(`#tab-${name}`).setAttribute("aria-selected", selected);
+    document.querySelector(`#panel-${name}`).hidden = !selected;
+  }
+  document.body.classList.toggle("all", all);
+  if (!all) return;
+  // No live requests while the preview is out of sight.
+  if (running) setRunning(false);
+  if (!allLoaded) loadAll(1);
+}
+document.querySelector("#tab-live").onclick = () => { location.hash = "live"; };
+document.querySelector("#tab-all").onclick = () => { location.hash = "all"; };
+window.onhashchange = showTab;
+showTab();
 </script>
 </body>
 </html>

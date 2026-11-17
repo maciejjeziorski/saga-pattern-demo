@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-17
+
+### feat(web): Turn the Browse page into an Orders overview with two tabs
+
+- Rename Browse to Orders overview
+- Keep the live preview on the In progress tab and show full IDs
+- Add an All orders tab with filters, an option to exclude load tests and pagination
+- Show all details of an order in a pop-up, loaded only on request
+- Align the fields below the tables
+- Update the link on the load page and the README
+
 ## 2026-11-16
 
 ### feat(orders): Add a list of all orders with filters and pagination
