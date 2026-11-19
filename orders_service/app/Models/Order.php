@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use App\Realtime\AnnounceOrder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -11,6 +12,17 @@ class Order extends Model
     use HasUuids;
 
     protected $guarded = [];
+
+    /** The live preview shows nothing that changes without the status. */
+    protected static function booted(): void
+    {
+        static::created(fn (self $order) => AnnounceOrder::send($order));
+        static::updated(function (self $order): void {
+            if ($order->wasChanged('status')) {
+                AnnounceOrder::send($order);
+            }
+        });
+    }
 
     protected function casts(): array
     {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-19
+
+### feat(orders): Send the open orders to browsers over WebSockets
+
+- Add Laravel Reverb and a websocket_orders server on port 8011
+- Send all open orders to a browser when it subscribes to the orders channel
+- Broadcast each new order and status change after its transaction commits
+- Keep the saga running when the WebSocket server is unreachable
+- Accept browsers only from the origins of the web UI
+- Give app_orders the timeout settings, so the time left matches the worker
+- Install the pcntl extension
+- Add the port and credentials to .env.example and the server to the README
+- Add tests
+
 ## 2026-11-17
 
 ### feat(web): Turn the Browse page into an Orders overview with two tabs

@@ -25,6 +25,9 @@ services:
       HOME: /tmp
       # Requests served at the same time.
       PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
+      # For the time left that is sent with each order.
+      ORDER_CREATION_TIMEOUT: ${ORDER_CREATION_TIMEOUT:-30}
+      PAYMENT_TIMEOUT: ${PAYMENT_TIMEOUT:-60}
       OTEL_SERVICE_NAME: orders_service
       OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
       DB_CONNECTION: mysql
@@ -37,6 +40,13 @@ services:
       LOG_CHANNEL: stack
       LOG_STACK: stderr,otel
       WEB_UI_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
+      BROADCAST_CONNECTION: reverb
+      REVERB_APP_ID: orders
+      REVERB_APP_KEY: ${ORDERS_WS_KEY:-orders_ws_key}
+      REVERB_APP_SECRET: ${ORDERS_WS_SECRET:-orders_ws_secret}
+      REVERB_HOST: websocket_orders
+      REVERB_PORT: 8080
+      REVERB_SCHEME: http
     networks:
       - orders_internal_network
       - orders_broker_network
@@ -202,6 +212,13 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
       LOG_CHANNEL: stack
       LOG_STACK: stderr,otel
+      BROADCAST_CONNECTION: reverb
+      REVERB_APP_ID: orders
+      REVERB_APP_KEY: ${ORDERS_WS_KEY:-orders_ws_key}
+      REVERB_APP_SECRET: ${ORDERS_WS_SECRET:-orders_ws_secret}
+      REVERB_HOST: websocket_orders
+      REVERB_PORT: 8080
+      REVERB_SCHEME: http
     networks:
       - orders_internal_network
       - orders_broker_network
@@ -211,6 +228,48 @@ services:
         condition: service_healthy
       message_broker:
         condition: service_healthy
+
+  # WebSocket server of orders_service: sends the open orders to browsers.
+  websocket_orders:
+    image: saga-orders_service
+    pull_policy: never
+    working_dir: /var/www/html
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    init: true
+    ports:
+      - "127.0.0.1:${ORDERS_WS_PORT:-8011}:8080"
+    volumes:
+      - ./orders_service:/var/www/html
+    environment:
+      HOME: /tmp
+      REVERB_APP_ID: orders
+      REVERB_APP_KEY: ${ORDERS_WS_KEY:-orders_ws_key}
+      REVERB_APP_SECRET: ${ORDERS_WS_SECRET:-orders_ws_secret}
+      WEB_UI_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
+      DB_CONNECTION: mysql
+      DB_HOST: db_orders
+      DB_PORT: 3306
+      DB_DATABASE: ${ORDERS_DB_NAME:-orders}
+      DB_USERNAME: ${ORDERS_DB_USER:-orders}
+      DB_PASSWORD: ${ORDERS_DB_PASSWORD:-orders_secret}
+      # For the time left that is sent with each order.
+      ORDER_CREATION_TIMEOUT: ${ORDER_CREATION_TIMEOUT:-30}
+      PAYMENT_TIMEOUT: ${PAYMENT_TIMEOUT:-60}
+      LOG_CHANNEL: stderr
+    # The service's own network: for its database, and for the API and worker that send it the changes.
+    networks:
+      - orders_internal_network
+    depends_on:
+      db_orders:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+      start_interval: 2s
 
   worker_warehouse:
     image: saga-warehouse_service

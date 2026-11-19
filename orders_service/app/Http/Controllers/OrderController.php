@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\CreateOrderRequest;
 use App\Http\Requests\ListOrdersRequest;
-use App\Enums\OrderStatus;
 use App\Http\Resources\OrderResource;
 use App\Http\Resources\OrderSummaryResource;
 use App\Models\Order;
+use App\Realtime\OpenOrders;
 use App\Services\CreateOrder;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +25,7 @@ class OrderController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $open = Order::whereIn('status', [OrderStatus::Created, OrderStatus::Pending]);
+        $open = OpenOrders::query();
         $limit = max(1, min(100, $request->integer('limit', 100)));
 
         return OrderResource::collection((clone $open)->latest()->limit($limit)->get())
