@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-20
+
+### feat(payments): Send the open payments to browsers over WebSockets
+
+- Add Laravel Reverb and a websocket_payments server on port 8013
+- Send all open payments to a browser when it subscribes to the payments channel
+- Broadcast each new payment and status change after its transaction commits
+- Keep the saga running when the WebSocket server is unreachable
+- Accept browsers only from the origins of the web UI
+- Install the pcntl extension
+- Add the port and credentials to .env.example and the server to the README
+- Add tests
+
 ## 2026-11-19
 
 ### feat(orders): Send the open orders to browsers over WebSockets

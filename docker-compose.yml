@@ -137,6 +137,13 @@ services:
       PAYMENT_MAX_AMOUNT: ${PAYMENT_MAX_AMOUNT:-10000}
       PAYMENT_SUCCESS_RATE: ${PAYMENT_SUCCESS_RATE:-95}
       WEB_UI_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
+      BROADCAST_CONNECTION: reverb
+      REVERB_APP_ID: payments
+      REVERB_APP_KEY: ${PAYMENTS_WS_KEY:-payments_ws_key}
+      REVERB_APP_SECRET: ${PAYMENTS_WS_SECRET:-payments_ws_secret}
+      REVERB_HOST: websocket_payments
+      REVERB_PORT: 8080
+      REVERB_SCHEME: http
     networks:
       - payments_internal_network
       - payments_broker_network
@@ -326,6 +333,13 @@ services:
       PAYMENTS_PUBLIC_URL: http://localhost:${PAYMENTS_PORT:-8003}
       PAYMENT_MAX_AMOUNT: ${PAYMENT_MAX_AMOUNT:-10000}
       PAYMENT_SUCCESS_RATE: ${PAYMENT_SUCCESS_RATE:-95}
+      BROADCAST_CONNECTION: reverb
+      REVERB_APP_ID: payments
+      REVERB_APP_KEY: ${PAYMENTS_WS_KEY:-payments_ws_key}
+      REVERB_APP_SECRET: ${PAYMENTS_WS_SECRET:-payments_ws_secret}
+      REVERB_HOST: websocket_payments
+      REVERB_PORT: 8080
+      REVERB_SCHEME: http
     networks:
       - payments_internal_network
       - payments_broker_network
@@ -335,6 +349,45 @@ services:
         condition: service_healthy
       message_broker:
         condition: service_healthy
+
+  # WebSocket server of payments_service: sends the open payments to browsers.
+  websocket_payments:
+    image: saga-payments_service
+    pull_policy: never
+    working_dir: /var/www/html
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    init: true
+    ports:
+      - "127.0.0.1:${PAYMENTS_WS_PORT:-8013}:8080"
+    volumes:
+      - ./payments_service:/var/www/html
+    environment:
+      HOME: /tmp
+      REVERB_APP_ID: payments
+      REVERB_APP_KEY: ${PAYMENTS_WS_KEY:-payments_ws_key}
+      REVERB_APP_SECRET: ${PAYMENTS_WS_SECRET:-payments_ws_secret}
+      WEB_UI_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
+      DB_CONNECTION: pgsql
+      DB_HOST: db_payments
+      DB_PORT: 5432
+      DB_DATABASE: ${PAYMENTS_DB_NAME:-payments}
+      DB_USERNAME: ${PAYMENTS_DB_USER:-payments}
+      DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-payments_secret}
+      LOG_CHANNEL: stderr
+    # The service's own network: for its database, and for the API and worker that send it the changes.
+    networks:
+      - payments_internal_network
+    depends_on:
+      db_payments:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+      start_interval: 2s
 
   # Database ports are published for local tools only. Other containers may be able to
   # reach them through the host, so only the credentials separate the databases there.

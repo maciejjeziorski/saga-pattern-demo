@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PaymentMethod;
-use App\Enums\PaymentStatus;
 use App\Http\Requests\PayRequest;
 use App\Models\Payment;
+use App\Realtime\OpenPayments;
 use App\Services\PayPayment;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
@@ -20,17 +20,13 @@ class PaymentController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $open = Payment::whereIn('status', [PaymentStatus::Created, PaymentStatus::Pending]);
+        $open = OpenPayments::query();
         $limit = max(1, min(100, $request->integer('limit', 100)));
 
         return new JsonResponse([
-            'data' => (clone $open)->latest()->limit($limit)->get()->map(fn (Payment $payment) => [
-                'payment_id' => $payment->id,
-                'order_id' => $payment->order_id,
-                'status' => $payment->status->value,
-                'amount' => Money::fromCents($payment->amount_cents),
-                'created_at' => $payment->created_at->toIso8601String(),
-            ])->all(),
+            'data' => (clone $open)->latest()->limit($limit)->get()
+                ->map(fn (Payment $payment) => OpenPayments::row($payment))
+                ->all(),
             'total' => $open->count(),
         ]);
     }

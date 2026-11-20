@@ -88,6 +88,7 @@ Telemetry is not free. In an 800-order comparison, disabling it raised throughpu
 | `app_warehouse` | Application | Symfony 8.1 | <http://127.0.0.1:8002> |
 | `app_payments` | Application | Laravel 13 | <http://127.0.0.1:8003> |
 | `websocket_orders` | WebSocket server of `app_orders` | Laravel Reverb | `127.0.0.1:8011` |
+| `websocket_payments` | WebSocket server of `app_payments` | Laravel Reverb | `127.0.0.1:8013` |
 | `db_orders` | Database of `app_orders` | MySQL 8.4 | `127.0.0.1:3306` |
 | `db_warehouse` | Database of `app_warehouse` | PostgreSQL 18 | `127.0.0.1:5433` |
 | `db_payments` | Database of `app_payments` | PostgreSQL 18 | `127.0.0.1:5434` |
