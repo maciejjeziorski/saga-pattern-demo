@@ -6,11 +6,11 @@
 <title>Saga Shop - Orders overview</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  /* The glow is red while the preview is paused and green while it runs; the list of all orders has neither. */
+  /* The glow is green while the live data arrives over WebSockets and red otherwise; the list of all orders has neither. */
   @property --glow { syntax: "<color>"; inherits: true; initial-value: #7f1d1d; }
   body { --glow: #7f1d1d; transition: --glow .6s; min-height: 100vh; padding: 32px 16px; font: 15px/1.5 system-ui, sans-serif; color: #e5e7eb;
          background: radial-gradient(60rem 40rem at 0% 0%, var(--glow), transparent 70%), #0b1020; }
-  body.running { --glow: #065f46; }
+  body.live { --glow: #065f46; }
   body.all { --glow: #312e81; }
   section { position: relative; }
   main { width: 100%; min-width: 0; max-width: 1280px; margin: 0 auto; display: grid; gap: 20px; }
@@ -42,17 +42,11 @@
   th { color: #94a3b8; font-weight: 500; }
 
   td.empty { color: #94a3b8; text-align: center; }
-  .group { display: inline-flex; align-items: stretch; border: 1px solid #475569; flex: none; border-radius: 9px; overflow: hidden; }
-  .group button { display: grid; place-items: center; width: 36px; padding: 0; border-radius: 0; background: transparent; color: #c7d2fe; }
-  .group button:hover { background: rgba(255,255,255,.08); }
-  .group button svg { width: 16px; height: 16px; fill: currentColor; }
-  .group .dot { align-self: center; width: 8px; height: 8px; margin: 0 2px 0 11px; border-radius: 50%; background: #64748b; }
-  .group .dot.on { background: #34d399; }
-  .group .dot.error { background: #fb7185; }
-  .group .interval { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; border-left: 1px solid #475569; color: #94a3b8; }
-  .group input { width: 3.2em; padding: 6px 0; border: 0; border-radius: 0; background: transparent; text-align: right; font-size: .85rem; }
-  .group input:focus { outline: none; }
-  .group:focus-within { border-color: #818cf8; }
+  .status { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 6px 12px; border: 1px solid #475569; border-radius: 99px;
+            font-size: .85rem; color: #c7d2fe; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+  .dot.on { background: #34d399; }
+  .dot.error { background: #fb7185; }
   .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; font-size: .8rem; color: #94a3b8; }
   .foot select { padding: 3px 6px; border: 1px solid #475569; border-radius: 6px; background: #0f172a; color: inherit; font: inherit; }
   .badge { padding: 1px 8px; border-radius: 99px; background: #1e293b; }
@@ -97,15 +91,12 @@ __NAV__
   <section id="panel-live" role="tabpanel" aria-labelledby="tab-live" hidden>
     <div class="preview-head">
       <h2>Open orders and payments</h2>
-      <div class="group">
-        <span class="dot" id="dot" role="img" aria-label="Request indicator"></span>
-        <button type="button" id="toggle" title="Start" aria-label="Start"></button>
-        <label class="interval" title="Refresh every N seconds (0.1 to 60)">
-          <input id="interval" inputmode="decimal" autocomplete="off" aria-label="Refresh interval in seconds"><span>s</span>
-        </label>
+      <div class="status">
+        <span class="dot" id="dot" aria-hidden="true"></span>
+        <span id="socket-status" role="status">WebSocket connecting…</span>
       </div>
     </div>
-    <p class="hint">Only work in progress (CREATED or PENDING). Finished orders, paid or failed, disappear.</p>
+    <p class="hint">Only work in progress (CREATED or PENDING). Finished orders, paid or failed, disappear. The tables update when something changes.</p>
     <h3>Orders</h3>
     <div class="scroll"><table>
       <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status</th><th>Cancelled in</th></tr></thead>
@@ -246,109 +237,172 @@ function renderPayments() {
   }) : [emptyRow(4, "No open payments")]));
 }
 
-// Intervals in seconds: 0.1 to 1 in steps of 0.1, 2 to 10 in steps of 1, 15 to 60 in steps of 5.
-const intervals = [
-  ...Array.from({ length: 10 }, (_, i) => (i + 1) / 10),
-  ...Array.from({ length: 9 }, (_, i) => i + 2),
-  ...Array.from({ length: 10 }, (_, i) => 15 + i * 5),
-];
-const intervalInput = document.querySelector("#interval");
-const toggle = document.querySelector("#toggle");
-const ICONS = {
-  play: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>',
-  pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg>',
-};
-let seconds = 1;
+const socketStatus = document.querySelector("#socket-status");
 
-const format = value => String(value);
-const nearest = value => intervals.reduce((best, i) => Math.abs(i - value) < Math.abs(best - value) ? i : best);
-
-function setSeconds(value) {
-  seconds = value;
-  intervalInput.value = format(seconds);
-  if (running) setRunning(true);
-}
-
-// Typing snaps to the nearest allowed value; the arrow keys step through the allowed values.
-intervalInput.onchange = () => {
-  const typed = Number(intervalInput.value.replace(",", "."));
-  setSeconds(Number.isFinite(typed) && intervalInput.value.trim() !== "" ? nearest(typed) : seconds);
-};
-intervalInput.onkeydown = event => {
-  const step = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-  if (!step) return;
-  event.preventDefault();
-  setSeconds(intervals[Math.min(intervals.length - 1, Math.max(0, intervals.indexOf(seconds) + step))]);
-};
-intervalInput.value = format(seconds);
-
-let running = false;
-let timer = null;
-// Bumped on every Start and Pause, so that an answer that arrives after Pause is ignored.
-let session = 0;
-
-// Turns green for a moment at every request, so the blinking follows the chosen interval.
+// The dot turns green for a moment at every message received.
 let flashTimer = null;
 function flash() {
   dot.classList.add("on");
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => dot.classList.remove("on"), Math.min(300, seconds * 800));
+  flashTimer = setTimeout(() => dot.classList.remove("on"), 300);
 }
 
-async function refreshPreview() {
-  const mine = session;
-  flash();
-  try {
-    const [o, p] = await Promise.all([
-      fetch(`${config.orders}/orders?limit=${ordersLimit.value}`, { headers: { Accept: "application/json" } }),
-      fetch(`${config.payments}/payments?limit=${paymentsLimit.value}`, { headers: { Accept: "application/json" } }),
-    ]);
-    if (!o.ok || !p.ok) throw new Error(`HTTP ${o.ok ? p.status : o.status}`);
-    const [ordersBody, paymentsBody] = [await o.json(), await p.json()];
-    if (mine !== session) return;
-    [orders, ordersTotal] = [ordersBody.data, ordersBody.total];
-    [payments, paymentsTotal] = [paymentsBody.data, paymentsBody.total];
-    renderOrders();
-    renderPayments();
-    renderCounts();
-    dot.classList.remove("error");
-    dot.title = "";
-  } catch (error) {
-    if (mine === session) {
-      dot.classList.add("error");
-      dot.title = `Cannot load: ${error.message}`;
+// The label says whether both WebSockets deliver their data; what is wrong is in its tooltip.
+function showStatus() {
+  const problems = feeds.map(f => f.problem()).filter(Boolean);
+  const live = !problems.length && feeds.every(f => f.loaded());
+  const text = problems.length ? "WebSocket not working" : live ? "WebSocket connected" : "WebSocket connecting…";
+  // Written only when it changes, so screen readers are not told again.
+  if (socketStatus.textContent !== text) socketStatus.textContent = text;
+  socketStatus.parentElement.title = problems.join("; ");
+  dot.classList.toggle("error", problems.length > 0);
+  document.body.classList.toggle("live", live);
+}
+
+// Both tables are fed only by the WebSocket server of their service: it sends all open records
+// on subscription, then every new or changed one. Nothing here calls the HTTP APIs.
+const RETRY = 3000;
+const OPEN = { CREATED: 0, PENDING: 1 }; // A record only moves up, then finishes.
+
+function feed({ name, id, socketUrl, limit, show }) {
+  let socket = null;
+  let timer = null;
+  let drawing = null;
+  let records = new Map();
+  let finished = new Set();
+  let total = 0;
+  // Whether the current subscription has delivered its list.
+  let loaded = false;
+  let askedAt = 0;
+  let problem = "";
+
+  function report(text) {
+    problem = text;
+    showStatus();
+  }
+
+  const newestFirst = () => [...records.values()]
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b[id].localeCompare(a[id]));
+
+  const send = (event, data = {}) => {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event, data }));
+  };
+
+  // Subscribing (again) makes the server send the whole list.
+  function ask() {
+    clearTimeout(timer);
+    askedAt = Date.now();
+    send("pusher:subscribe", { channel: name });
+  }
+
+  function draw() {
+    drawing = null;
+    if (!loaded) return;
+    const rows = newestFirst().slice(0, Number(limit.value));
+    show(rows, total);
+    // Many finished since the list was sent: there are more open ones than are held here.
+    if (rows.length < Math.min(Number(limit.value), total)) {
+      clearTimeout(timer);
+      timer = setTimeout(ask, Math.max(0, askedAt + 1000 - Date.now()));
     }
   }
+
+  // Changes that arrive close together are drawn once.
+  function redraw() {
+    drawing ??= setTimeout(draw, 100);
+  }
+
+  function change(record) {
+    const key = record[id];
+    if (!(record.status in OPEN)) {
+      finished.add(key);
+      if (finished.size > 2000) finished.delete(finished.values().next().value);
+      records.delete(key);
+    // Messages of the API and of the worker can overtake each other: never go back.
+    } else if (!finished.has(key) && !(OPEN[records.get(key)?.status] > OPEN[record.status])) {
+      records.set(key, record);
+      if (records.size > 200) records.delete(newestFirst().at(-1)[id]);
+    }
+  }
+
+  function receive(event, data) {
+    if (event === "snapshot") {
+      records = new Map(data.records.map(record => [record[id], record]));
+      [total, loaded] = [data.total, true];
+      report("");
+    } else if (event === "snapshot-failed") {
+      report(`Cannot load ${name}`);
+      timer = setTimeout(ask, RETRY);
+      return;
+    } else if (event === "changed" && loaded) {
+      change(data.record);
+      total = data.total;
+    } else return;
+    redraw();
+  }
+
+  function connect() {
+    const current = socket = new WebSocket(`${socketUrl}?protocol=7`);
+    current.onmessage = message => {
+      if (current !== socket) return;
+      flash();
+      const { event, data } = JSON.parse(message.data);
+      if (event === "pusher:connection_established") ask();
+      else if (event === "pusher:ping") send("pusher:pong");
+      else receive(event, typeof data === "string" ? JSON.parse(data) : data);
+    };
+    current.onclose = () => {
+      if (current !== socket) return;
+      // Changes made from now on are missed, so the list is asked for again after reconnecting.
+      loaded = false;
+      report(`No connection for ${name}: reconnecting`);
+      clearTimeout(timer);
+      timer = setTimeout(connect, RETRY);
+    };
+  }
+
+  return {
+    redraw,
+    problem: () => problem,
+    loaded: () => loaded,
+    start: connect,
+  };
 }
 
-// The next request starts only after the previous one finished, so slow answers never pile up.
-async function loop() {
-  const mine = session;
-  await refreshPreview();
-  if (running && mine === session) timer = setTimeout(loop, seconds * 1000);
-}
+const ordersFeed = feed({
+  name: "orders",
+  id: "order_id",
+  socketUrl: config.ordersSocket,
+  limit: ordersLimit,
+  show: (rows, total) => {
+    [orders, ordersTotal] = [rows, total];
+    renderOrders();
+    renderCounts();
+  },
+});
+const paymentsFeed = feed({
+  name: "payments",
+  id: "payment_id",
+  socketUrl: config.paymentsSocket,
+  limit: paymentsLimit,
+  show: (rows, total) => {
+    [payments, paymentsTotal] = [rows, total];
+    renderPayments();
+    renderCounts();
+  },
+});
+const feeds = [ordersFeed, paymentsFeed];
 
-function setRunning(value) {
-  running = value;
-  session++;
-  clearTimeout(timer);
-  toggle.innerHTML = running ? ICONS.pause : ICONS.play;
-  document.body.classList.toggle("running", running);
-  toggle.title = toggle.ariaLabel = running ? "Pause" : "Start";
-  dot.classList.remove("error", "on");
-  dot.title = "";
-  if (running) loop();
-}
-
-toggle.onclick = () => setRunning(!running);
-// A new limit applies at once while the preview runs.
-for (const select of [ordersLimit, paymentsLimit]) select.onchange = () => { if (running) setRunning(true); };
+// A new limit applies at once.
+ordersLimit.onchange = () => ordersFeed.redraw();
+paymentsLimit.onchange = () => paymentsFeed.redraw();
 // The time left is recomputed every second from the server's deadline.
-setInterval(() => { if (running && orders.length) renderOrders(); }, 1000);
+setInterval(() => { if (orders.length) renderOrders(); }, 1000);
 
-toggle.innerHTML = ICONS.play;
-openOrders.replaceChildren(emptyRow(5, "Paused. Press play to load."));
-openPayments.replaceChildren(emptyRow(4, "Paused. Press play to load."));
+// Connects as soon as the page is displayed, whichever tab it opens on.
+openOrders.replaceChildren(emptyRow(5, "Waiting for data…"));
+openPayments.replaceChildren(emptyRow(4, "Waiting for data…"));
+for (const f of feeds) f.start();
 
 // All orders: loaded when the tab is first shown and on each search or page change, never on a timer.
 const filterForm = document.querySelector("#filters");
@@ -514,8 +568,6 @@ function showTab() {
   }
   document.body.classList.toggle("all", all);
   if (!all) return;
-  // No live requests while the preview is out of sight.
-  if (running) setRunning(false);
   if (!allLoaded) loadAll(1);
 }
 document.querySelector("#tab-live").onclick = () => { location.hash = "live"; };

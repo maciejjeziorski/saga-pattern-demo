@@ -17,6 +17,8 @@ from load_test import LoadTest, Settings
 CONFIG = {
     "orders": os.environ.get("ORDERS_URL", "http://localhost:8001"),
     "payments": os.environ.get("PAYMENTS_URL", "http://localhost:8003"),
+    "ordersSocket": os.environ.get("ORDERS_WS_URL", "ws://localhost:8011/app/orders_ws_key"),
+    "paymentsSocket": os.environ.get("PAYMENTS_WS_URL", "ws://localhost:8013/app/payments_ws_key"),
     "warehouse": os.environ.get("WAREHOUSE_URL", "http://localhost:8002"),
     "grafana": os.environ.get("GRAFANA_URL", "http://localhost:8005"),
     "rabbitmq": os.environ.get("RABBITMQ_UI_URL", "http://localhost:15672"),

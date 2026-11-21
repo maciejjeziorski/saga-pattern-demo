@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-21
+
+### feat(web): Feed the In progress tab through WebSockets
+
+- Replace the polling of the order and payment APIs with data received over WebSockets
+- Connect as soon as the page is displayed and reconnect after a lost connection
+- Replace the play button and the refresh interval with a connection status label
+- Blink the dot at every message received
+- Pass the WebSocket addresses to the page
+- Update the README
+
 ## 2026-11-20
 
 ### feat(payments): Send the open payments to browsers over WebSockets
