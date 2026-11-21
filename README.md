@@ -4,11 +4,12 @@
 
 A choreographed **saga** across three PHP microservices, each with its own database, that communicate only through RabbitMQ. It includes end-to-end tracing, logs and metrics, and a load test that checks every order reaches the right final state.
 
-**Stack:** Laravel 13 · Symfony 8.1 · PHP 8.4 · RabbitMQ 4 · MySQL 8.4 · PostgreSQL 18 · OpenTelemetry · Grafana, Tempo, Loki, Prometheus · Docker Compose
+**Stack:** Laravel 13 · Laravel Reverb · Symfony 8.1 · PHP 8.4 · RabbitMQ 4 · MySQL 8.4 · PostgreSQL 18 · OpenTelemetry · Grafana, Tempo, Loki, Prometheus · Docker Compose
 
 ```mermaid
 flowchart LR
     UI[web_ui<br/>pages + load test] -->|HTTP| O & P
+    O & P -.->|WebSocket: open orders and payments| UI
     O[orders_service<br/>+ worker] <--> MQ((RabbitMQ))
     W[warehouse_service<br/>+ worker] <--> MQ
     P[payments_service<br/>+ worker] <--> MQ
@@ -76,7 +77,7 @@ Telemetry is not free. In an 800-order comparison, disabling it raised throughpu
 
 ## Current status
 
-**Done:** the order saga with idempotent consumers, retries and dead-letter queues; compensation, including refunds; timeouts for unconfirmed and unpaid orders; observability; load testing; tests and CI.
+**Done:** the order saga with idempotent consumers, retries and dead-letter queues; compensation, including refunds; timeouts for unconfirmed and unpaid orders; observability; load testing; live updates of the orders overview over WebSockets; tests and CI.
 
 **Not done:** authentication; alerting on dead-lettered messages; automated tests for the worker's retry, dead-letter and reconnect paths. The CI workflow has not yet run on GitHub.
 
@@ -112,7 +113,7 @@ Each application service is on two networks of its own:
 
 "Internal" in a network name means private to one service. These networks do not set Docker's `internal: true` option, so outbound access is not blocked.
 
-Each service runs two containers from one image: `<name>_service` serves HTTP, and `<name>_worker` runs the migrations, publishes events and consumes them. Data is kept in a named volume for each database and for RabbitMQ.
+Each service runs containers from one image: `app_<name>` serves HTTP, and `worker_<name>` runs the migrations, publishes events and consumes them. Orders and payments also have `websocket_<name>`, on their database network, which their other two containers send changes to; it reads their database. Data is kept in a named volume for each database and for RabbitMQ.
 
 ## Web UI
 
@@ -123,6 +124,20 @@ On this page the browser calls `orders_service` and `payments_service` directly,
 The service is `web_ui/app.py` (server), `load_test.py`, the pages `index.html`, `open.html`, `load.html`, `databases.html` and `readme.html`, and their shared menu `nav.html`. The server uses only Python's standard library. Restart `app_web_ui` after editing it.
 
 The README page renders the Markdown in the browser with [marked](https://marked.js.org) and [Mermaid](https://mermaid.js.org), loaded from the jsDelivr CDN, so it needs internet access. Without it, the page shows the plain text. A change to `README.md` shows on reload; if it does not (some editors replace the file, which a single-file mount does not follow), recreate the container with `docker compose up -d --force-recreate app_web_ui`. A plain restart can fail to start it after such a replacement.
+
+### Live updates
+
+The **In progress** tab gets all its data over WebSockets and makes no HTTP API requests. Each of `websocket_orders` (port 8011) and `websocket_payments` (port 8013) runs [Laravel Reverb](https://laravel.com/docs/reverb) and speaks the Pusher protocol on the channel `orders` or `payments`:
+
+| Message | When | `data` |
+|---|---|---|
+| `snapshot` | Sent to one browser when it subscribes; the server reads the database | `records` (the newest 200 `CREATED` or `PENDING`), `total` |
+| `changed` | Sent to all subscribers after a transaction that created a record or changed its status commits | `record`, `total` |
+| `snapshot-failed` | The database could not be read; the page subscribes again after 3 s | none |
+
+The page keeps the list itself: it adds and updates records from `changed`, and removes finished ones. It subscribes again, for a new `snapshot`, after reconnecting, or when so many records have finished that it holds fewer than it should show.
+
+The channels are public. The WebSocket servers accept browsers only from the web UI's origins, but other programs can send any origin, so anyone who can reach the ports can read the open records, including customer names. If a server is down, the saga goes on and a warning is logged for each unsent change, but each such change takes about a second longer while the connection attempt times out. A change that could not be sent is missing from open pages until they subscribe again (reload the page).
 
 ## HTTP API
 
@@ -272,10 +287,10 @@ docker compose logs -f worker_orders worker_warehouse worker_payments
 
 ## Development
 
-The code is mounted into the containers, so HTTP changes apply immediately. The workers do not reload:
+The code is mounted into the containers, so HTTP changes apply immediately. The workers and WebSocket servers do not reload:
 
 ```bash
-docker compose restart worker_orders worker_payments worker_warehouse
+docker compose restart worker_orders worker_payments worker_warehouse websocket_orders websocket_payments
 ```
 
 Run the tests. The Laravel services use in-memory SQLite:
@@ -333,6 +348,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the tests, the code style check
 | All services and workers | `RABBITMQ_URL`, `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT` (empty disables telemetry) |
 | The three HTTP services | `PHP_CLI_SERVER_WORKERS` |
 | `orders_service`, `payments_service` | `DB_*`, `LOG_CHANNEL`, `LOG_STACK` |
+| `orders_service`, `payments_service` (HTTP and workers) | `BROADCAST_CONNECTION`, `REVERB_*` |
+| `websocket_orders`, `websocket_payments` | `REVERB_APP_*`, `WEB_UI_ORIGINS`, `DB_*` |
 | `warehouse_service` | `DATABASE_URL` |
 | `payments_service`, `payments_worker` | `PAYMENTS_PUBLIC_URL`, `PAYMENT_MAX_AMOUNT`, `PAYMENT_SUCCESS_RATE` |
 | `worker_orders` | `ORDER_CREATION_TIMEOUT`, `PAYMENT_TIMEOUT` (seconds) |
@@ -378,6 +395,8 @@ Each Laravel service also has its own `.env` for Laravel settings. Variables set
 
 ## Known limitations
 
+- **WebSocket server down:** requests and events that change an order or a payment are about a second slower, which lowers throughput.
+- **One WebSocket server per service:** the changes are not shared between several instances (Reverb needs Redis for that).
 - **Isolation through the host:** ports 8001–8003 are published, so with Docker Desktop one application could call another through `host.docker.internal`. A strict broker-only rule would need those ports removed or such calls blocked.
 - **Databases are reachable through the host:** with Docker Desktop, a container can connect to another service's database at `host.docker.internal` (confirmed from `orders_service` for ports 5433 and 5434). Only the credentials stop it, and the default ones are in this repository. Remove the `ports` entries of the databases to close this.
 - **Shared broker account:** all services use the same RabbitMQ user and virtual host, so any service can read or write any queue.

@@ -2,6 +2,12 @@
 
 ## 2026-11-21
 
+### chore: Document the live updates over WebSockets
+
+- Add Laravel Reverb to the stack and the live updates to the diagram and status
+- Describe the messages, the public channels and the behaviour when a server is down
+- Update the container, development, configuration and limitation notes
+
 ### feat(web): Feed the In progress tab through WebSockets
 
 - Replace the polling of the order and payment APIs with data received over WebSockets
