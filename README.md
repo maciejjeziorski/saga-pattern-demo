@@ -164,6 +164,7 @@ curl -X POST http://127.0.0.1:8003/payments/PAYMENT_ID/pay -H 'Content-Type: app
 | `POST /orders/create` | 201 with the order; 422 for invalid input, including a `total_price` that is not the sum of the lines plus delivery |
 | `GET /orders/{id}` | 200; 404 |
 | `GET /orders/all` | 200 with one page of all orders, newest first, and `meta` (`current_page`, `last_page`, `per_page`, `total`). Optional: `page`; `per_page` (5, 10, 20 (default), 50 or 100); `order_id`, `customer_name`, `customer_email` (any part); `status`; `total_min`, `total_max`; `created_from`, `created_to` (date and time); `exclude_load_tests` (`1` leaves out the orders of `load@example.com`). Products, payment and other details are not included: read `GET /orders/{id}`; 422 for an invalid value |
+| `GET /orders/stats` | 200 with the order figures of the [dashboard](#dashboard). Optional: `period` (`1h`, `24h`, `7d`, `30d`, `all` (default)); `exclude_load_tests` (`1`); 422 for an invalid value |
 | `GET /orders?limit=N` | 200 with the newest N (1 to 100, default 100) orders that are `CREATED` or `PENDING`, and their `total` |
 | `GET /payments?limit=N` | 200 with the newest N (1 to 100, default 100) payments that are `CREATED` or `PENDING`, and their `total` |
 | `POST /payments/{id}/pay` | 200 accepted; 402 declined (can be retried); 404; 409 not payable now; 422 wrong amount or method |

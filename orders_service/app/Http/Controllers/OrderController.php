@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\CreateOrderRequest;
 use App\Http\Requests\ListOrdersRequest;
+use App\Http\Requests\OrderStatisticsRequest;
 use App\Http\Resources\OrderResource;
 use App\Http\Resources\OrderSummaryResource;
 use App\Models\Order;
 use App\Realtime\OpenOrders;
 use App\Services\CreateOrder;
+use App\Statistics\OrderStatistics;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -73,6 +75,14 @@ class OrderController extends Controller
             (int) ($filters['per_page'] ?? ListOrdersRequest::DEFAULT_PAGE_SIZE),
             OrderSummaryResource::COLUMNS,
         ));
+    }
+
+    /** Counts, amounts, durations, failure causes, top products and a timeline of one period. */
+    public function statistics(OrderStatisticsRequest $request): JsonResponse
+    {
+        $statistics = new OrderStatistics($request->period(), $request->boolean('exclude_load_tests'));
+
+        return new JsonResponse($statistics->toArray());
     }
 
     /**

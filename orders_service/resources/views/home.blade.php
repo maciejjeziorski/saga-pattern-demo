@@ -56,6 +56,7 @@
             <ul>
                 <li><span class="method">POST</span><code>/orders/create</code><span class="what">Create an order</span></li>
                 <li><span class="method">GET</span><code>/orders/all</code><span class="what">All orders, filtered and paginated</span></li>
+                <li><span class="method">GET</span><code>/orders/stats</code><span class="what">Order statistics of a period</span></li>
                 <li><span class="method">GET</span><code>/orders/&#123;id&#125;</code><span class="what">Order status and payment link</span></li>
             </ul>
         </section>

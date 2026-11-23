@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-23
+
+### feat(orders): Add statistics of the orders
+
+- Add GET /orders/stats with counts, success rate, amounts, durations, failure causes, top products and a timeline
+- Filter by period and allow load test orders to be excluded
+- List the endpoint on the service home page and in the README
+- Add tests
+
 ## 2026-11-21
 
 ### chore: Document the live updates over WebSockets
