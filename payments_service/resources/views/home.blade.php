@@ -54,6 +54,7 @@
         <section>
             <h2>HTTP endpoints</h2>
             <ul>
+                <li><span class="method">GET</span><code>/payments/stats</code><span class="what">Payment statistics of a period</span></li>
                 <li><span class="method">POST</span><code>/payments/&#123;id&#125;/pay</code><span class="what">Pay an order</span></li>
             </ul>
         </section>

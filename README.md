@@ -167,6 +167,7 @@ curl -X POST http://127.0.0.1:8003/payments/PAYMENT_ID/pay -H 'Content-Type: app
 | `GET /orders/stats` | 200 with the order figures of the [dashboard](#dashboard). Optional: `period` (`1h`, `24h`, `7d`, `30d`, `all` (default)); `exclude_load_tests` (`1`); 422 for an invalid value |
 | `GET /orders?limit=N` | 200 with the newest N (1 to 100, default 100) orders that are `CREATED` or `PENDING`, and their `total` |
 | `GET /payments?limit=N` | 200 with the newest N (1 to 100, default 100) payments that are `CREATED` or `PENDING`, and their `total` |
+| `GET /payments/stats` | 200 with the payment figures of the [dashboard](#dashboard). Optional: `period`, as above; 422 for an invalid value |
 | `POST /payments/{id}/pay` | 200 accepted; 402 declined (can be retried); 404; 409 not payable now; 422 wrong amount or method |
 
 Payment methods: `card`, `blik`, `bank_transfer`. Order statuses: `CREATED`, `PENDING`, `PAID`, `FAILED`.

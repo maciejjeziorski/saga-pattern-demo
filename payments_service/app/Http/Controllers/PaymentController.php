@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PaymentMethod;
+use App\Http\Requests\PaymentStatisticsRequest;
 use App\Http\Requests\PayRequest;
 use App\Models\Payment;
 use App\Realtime\OpenPayments;
 use App\Services\PayPayment;
+use App\Statistics\PaymentStatistics;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +31,12 @@ class PaymentController extends Controller
                 ->all(),
             'total' => $open->count(),
         ]);
+    }
+
+    /** Payments, amounts and payment attempts of one period. */
+    public function statistics(PaymentStatisticsRequest $request): JsonResponse
+    {
+        return new JsonResponse((new PaymentStatistics($request->period()))->toArray());
     }
 
     /** 200 when the gateway accepts the payment, 402 when it declines it. */

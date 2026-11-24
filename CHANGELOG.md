@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-24
+
+### feat(payments): Add statistics of the payments
+
+- Add GET /payments/stats with payments by status, collected and refunded amounts and attempts by method
+- Filter by period
+- List the endpoint on the service home page and in the README
+- Add tests
+
 ## 2026-11-23
 
 ### feat(orders): Add statistics of the orders
