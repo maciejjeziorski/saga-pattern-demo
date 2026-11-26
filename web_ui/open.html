@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Saga Shop - Orders overview</title>
+<title>Saga Shop - Orders list</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   /* The glow is green while the live data arrives over WebSockets and red otherwise; the list of all orders has neither. */
@@ -82,7 +82,7 @@
 __NAV__
 <main>
   <header>
-    <h1>Orders overview</h1>
+    <h1>Orders list</h1>
   </header>
   <div class="tabs" role="tablist" aria-label="Orders">
     <button type="button" role="tab" id="tab-live" aria-controls="panel-live">In progress</button>
@@ -559,9 +559,12 @@ dialog.onclick = event => {
   if (event.target === dialog && !inside) dialog.close();
 };
 
-// The tab is kept in the address, so a reload stays on it.
+// The tab is named by the address, so a reload stays on it. Switching changes the address
+// without loading the page again, which keeps the WebSockets and the filters.
+const TABS = { live: "/orders/list/in-progress", all: "/orders/list/all" };
+
 function showTab() {
-  const all = location.hash === "#all";
+  const all = location.pathname === TABS.all;
   for (const [name, selected] of [["live", !all], ["all", all]]) {
     document.querySelector(`#tab-${name}`).setAttribute("aria-selected", selected);
     document.querySelector(`#panel-${name}`).hidden = !selected;
@@ -570,9 +573,15 @@ function showTab() {
   if (!all) return;
   if (!allLoaded) loadAll(1);
 }
-document.querySelector("#tab-live").onclick = () => { location.hash = "live"; };
-document.querySelector("#tab-all").onclick = () => { location.hash = "all"; };
-window.onhashchange = showTab;
+for (const [name, path] of Object.entries(TABS)) {
+  document.querySelector(`#tab-${name}`).onclick = () => {
+    if (location.pathname !== path) history.pushState(null, "", path);
+    showTab();
+  };
+}
+window.onpopstate = showTab;
+// The address without a tab opens the first one.
+if (location.pathname === "/orders/list") history.replaceState(null, "", TABS.live);
 showTab();
 </script>
 </body>

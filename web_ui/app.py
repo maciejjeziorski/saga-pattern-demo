@@ -1,9 +1,10 @@
 """The web UI: the order pages, the control of the load test and the README.
 
-The order page (/) calls the services from the browser. The load test (/load)
-runs here, in this container, and calls the services itself. The README page
-(/readme) renders the project's README.md in the browser. The databases page
-(/databases) is static text: how to connect to the databases.
+The order pages (/orders/create and /orders/list) and the dashboard
+(/orders/dashboard) call the services from the browser. The load test
+(/orders/high-load) runs here, in this container, and calls the services itself.
+The introduction (/) is the home page. The README page (/readme) renders the project's README.md in the browser. The
+databases page (/databases) is static text: how to connect to the databases.
 """
 import json
 import os
@@ -43,9 +44,11 @@ def page(name, path):
 README = Path(os.environ.get("README_PATH", Path(__file__).parent.parent / "README.md"))
 
 # Read once at startup: restart the container after editing a page.
-FILES = {"/": "index.html", "/open": "open.html", "/load": "load.html",
-         "/databases": "databases.html", "/readme": "readme.html"}
+FILES = {"/": "introduction.html", "/orders/dashboard": "dashboard.html", "/orders/create": "index.html", "/orders/list": "open.html",
+         "/orders/high-load": "load.html", "/databases": "databases.html", "/readme": "readme.html"}
 PAGES = {path: page(name, path) for path, name in FILES.items()}
+# Each tab of the orders list has an address of its own; the page shows the tab named by it.
+PAGES.update(dict.fromkeys(("/orders/list/in-progress", "/orders/list/all"), PAGES["/orders/list"]))
 
 current = None  # the latest load test; only one runs at a time
 lock = threading.Lock()

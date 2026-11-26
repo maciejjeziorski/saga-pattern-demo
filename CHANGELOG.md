@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-26
+
+### feat(web): Add a dashboard and a home page and reorganise the menu
+
+- Add a Dashboard page with order and payment statistics
+- Add an Introduction placeholder as the home page and first menu entry
+- Move the order pages under /orders and give each tab of the orders list its own address
+- Put Dashboard first in the Orders section of the menu
+- Rename Order creation wizard to Create order, Orders overview to Orders list and Readme to README.md
+- Remove the outdated "press play" hint from the high load page
+- Update the README
+
 ## 2026-11-24
 
 ### feat(payments): Add statistics of the payments

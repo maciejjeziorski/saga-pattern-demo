@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saga Shop - Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  /* Status colours, checked for colour-blind separation against the card surface. */
+  :root { --completed: #0aac23; --progress: #338ced; --failed: #dc3c3d; }
+  body { min-height: 100vh; padding: 32px 16px; font: 15px/1.5 system-ui, sans-serif; color: #e5e7eb;
+         background: radial-gradient(60rem 40rem at 0% 0%, #312e81, transparent 70%), #0b1020; }
+  main { width: 100%; min-width: 0; max-width: 1280px; margin: 0 auto; display: grid; gap: 20px; }
+  main > * { min-width: 0; }
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.1rem; margin-bottom: 14px; }
+  section, .card { min-width: 0; padding: 24px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
+  select { padding: 7px 10px; border-radius: 9px; border: 1px solid #334155; background: #0f172a; color: inherit; font: inherit; }
+  button { padding: 8px 16px; border: 0; border-radius: 9px; background: #818cf8; color: #0b1020; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; font-size: .85rem; color: #94a3b8; }
+  .controls label { display: flex; align-items: center; gap: 8px; }
+  .hint { font-size: .8rem; color: #94a3b8; }
+  .error { padding: 12px; border-radius: 9px; border-left: 3px solid #fb7185; background: #020617; font-size: .85rem; }
+  .error:empty { display: none; }
+  /* While new figures load, the old ones stay, dimmed. */
+  .loading { opacity: .55; }
+  .tiles { display: grid; gap: 12px; }
+  .tile { padding: 16px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
+  .tile .label { font-size: .8rem; color: #94a3b8; }
+  .tile .value { font-size: 1.7rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .tile .note { font-size: .75rem; color: #94a3b8; }
+  /* Eight order figures and four payment figures: rows of four, two or one. */
+  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .tiles { grid-template-columns: minmax(0, 1fr); } }
+  #timeline { margin-top: 14px; }
+  .key { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 20px; }
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
+  .legend { display: flex; gap: 16px; font-size: .8rem; color: #c7d2fe; }
+  /* Columns: one slot per step, stacked from the baseline with a gap between the parts. */
+  .chart { display: grid; grid-template-columns: max-content 1fr; gap: 4px 8px; font-size: .75rem; color: #94a3b8; font-variant-numeric: tabular-nums; }
+  .scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; line-height: 1; }
+  .plot { display: flex; align-items: stretch; height: 200px; border-bottom: 1px solid #475569;
+          background: linear-gradient(#253049, #253049) top / 100% 1px no-repeat, linear-gradient(#253049, #253049) center / 100% 1px no-repeat; }
+  .slot { flex: 1; min-width: 0; display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; padding: 0 1px; }
+  .slot:hover, .slot:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+  .slot i { width: 100%; max-width: 24px; min-height: 2px; }
+  .slot i:last-child { border-radius: 4px 4px 0 0; }
+  .axis { grid-column: 2; display: flex; justify-content: space-between; gap: 8px; }
+  /* Horizontal bars, with the value written at the end of each. */
+  .bars { display: grid; gap: 10px; font-size: .85rem; }
+  .bar { display: grid; grid-template-columns: minmax(0, 11rem) 1fr max-content; align-items: center; gap: 10px; }
+  .bar .track { height: 14px; }
+  .bar i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
+  .bar .number { font-variant-numeric: tabular-nums; color: #c7d2fe; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,.08); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #94a3b8; font-weight: 500; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: .8rem; color: #c7d2fe; }
+  details .scroll { max-height: 280px; overflow: auto; margin-top: 8px; }
+  h3 { margin: 18px 0 8px; font-size: .9rem; color: #c7d2fe; }
+  #tooltip { position: fixed; z-index: 1; padding: 8px 10px; border-radius: 9px; border: 1px solid #334155; background: #0f172a;
+             font-size: .8rem; pointer-events: none; white-space: nowrap; }
+</style>
+</head>
+<body>
+__NAV__
+<main>
+  <header class="head">
+    <h1>Dashboard</h1>
+    <span class="hint" id="updated" role="status"></span>
+  </header>
+
+  <!-- One row of filters: they apply to everything below. -->
+  <div class="controls">
+    <label>Orders created in
+      <select id="period">
+        <option value="1h">the last hour</option>
+        <option value="24h">the last 24 hours</option>
+        <option value="7d">the last 7 days</option>
+        <option value="30d">the last 30 days</option>
+        <option value="all" selected>all time</option>
+      </select></label>
+    <label title="Hides the orders of load@example.com"><input type="checkbox" id="exclude"> Exclude load tests</label>
+    <label><input type="checkbox" id="auto"> Refresh every 10 s</label>
+    <button type="button" id="refresh">Refresh</button>
+  </div>
+
+  <div class="error" id="orders-error" role="alert"></div>
+  <div id="orders" style="display: grid; gap: 20px">
+    <div class="tiles" id="order-tiles"></div>
+
+    <section>
+      <div class="head">
+        <h2>Orders over time</h2>
+        <div class="legend" id="legend"></div>
+      </div>
+      <p class="hint" id="timeline-hint"></p>
+      <div id="timeline"></div>
+      <details>
+        <summary>Show as a table</summary>
+        <div class="scroll"><table>
+          <thead><tr><th>Time</th><th>Completed</th><th>In progress</th><th>Failed</th></tr></thead>
+          <tbody id="timeline-table"></tbody>
+        </table></div>
+      </details>
+    </section>
+
+    <div class="pair">
+      <section>
+        <h2>Why orders failed</h2>
+        <div class="bars" id="failures"></div>
+      </section>
+      <section>
+        <h2>Time to complete</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>From creation to</th><th>Median</th><th>95th percentile</th></tr></thead>
+          <tbody id="durations"></tbody>
+        </table></div>
+        <p class="hint" id="durations-hint"></p>
+      </section>
+    </div>
+
+    <section>
+      <h2>Most ordered products</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Product</th><th>Orders</th><th>Units</th><th>Value</th></tr></thead>
+        <tbody id="products"></tbody>
+      </table></div>
+      <p class="hint" id="products-hint"></p>
+    </section>
+  </div>
+
+  <section id="payments">
+    <h2>Payments</h2>
+    <p class="hint" id="payments-hint">From the payments service, which cannot tell load test orders apart: they are always included.</p>
+    <div class="error" id="payments-error" role="alert"></div>
+    <div class="tiles" id="payment-tiles" style="margin-top: 12px"></div>
+    <div class="pair">
+      <div>
+        <h3>Payments by status</h3>
+        <div class="bars" id="payment-statuses"></div>
+      </div>
+      <div>
+        <h3>Payment attempts by method</h3>
+        <div class="scroll"><table>
+          <thead><tr><th>Method</th><th>Accepted</th><th>Rejected</th><th>Acceptance</th></tr></thead>
+          <tbody id="methods"></tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="tooltip" hidden></div>
+
+<script>
+const config = __CONFIG__;
+
+const $ = id => document.querySelector(`#${id}`);
+const number = value => value.toLocaleString("en-US");
+const money = value => value === null ? "—" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const percent = (part, whole) => whole ? `${(part / whole * 100).toFixed(1)}%` : "—";
+const rate = value => value === null ? "—" : `${value}%`;
+
+// Text from the services, such as product names, is only ever set as text.
+function element(tag, text = "", className = "") {
+  return Object.assign(document.createElement(tag), { textContent: text, className });
+}
+
+function row(cells) {
+  const tr = element("tr");
+  tr.append(...cells.map(cell => element("td", cell)));
+  return tr;
+}
+
+function emptyRow(columns, text) {
+  const tr = row([text]);
+  tr.cells[0].colSpan = columns;
+  return tr;
+}
+
+function key(color) {
+  const span = element("span", "", "key");
+  span.style.background = `var(--${color})`;
+  span.setAttribute("aria-hidden", "true");
+  return span;
+}
+
+function tile(label, value, note = "", color = null) {
+  const box = element("div", "", "tile");
+  const title = element("div", "", "label");
+  if (color) title.append(key(color));
+  title.append(label);
+  box.append(title, element("div", value, "value"), element("div", note, "note"));
+  return box;
+}
+
+// entries: [label, count, colour]. Bars are scaled to the largest.
+function bars(entries, empty) {
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  const largest = Math.max(...entries.map(([, count]) => count), 0);
+  if (!total) return [element("p", empty, "hint")];
+  return entries.map(([label, count, color]) => {
+    const line = element("div", "", "bar");
+    const track = element("div", "", "track");
+    const fill = element("i");
+    fill.style.width = `${count / largest * 100}%`;
+    fill.style.background = `var(--${color})`;
+    if (count) track.append(fill);
+    line.append(element("span", label), track, element("span", `${number(count)} (${percent(count, total)})`, "number"));
+    return line;
+  });
+}
+
+function renderOrderTiles({ totals, success_rate, amounts }) {
+  const inProgress = totals.created + totals.pending;
+  $("order-tiles").replaceChildren(
+    tile("Total orders", number(totals.orders), "All statuses"),
+    tile("Completed", number(totals.completed), `${percent(totals.completed, totals.orders)} of orders, PAID`, "completed"),
+    tile("Failed", number(totals.failed), `${percent(totals.failed, totals.orders)} of orders, FAILED`, "failed"),
+    tile("In progress", number(inProgress), `${number(totals.created)} CREATED, ${number(totals.pending)} PENDING`, "progress"),
+    tile("Success rate", rate(success_rate), "Completed out of finished orders"),
+    tile("Revenue", money(amounts.completed), "Total of completed orders"),
+    tile("Average order value", money(amounts.average_completed), "Of completed orders"),
+    tile("Value not completed", money(amounts.failed), `Failed orders; ${money(amounts.in_progress)} still in progress`),
+  );
+}
+
+const SERIES = [["completed", "Completed", "completed"], ["in_progress", "In progress", "progress"], ["failed", "Failed", "failed"]];
+
+$("legend").append(...SERIES.map(([, label, color]) => {
+  const item = element("span");
+  item.append(key(color), label);
+  return item;
+}));
+
+// Days are days in UTC, so they are written in UTC; shorter steps are written in local time.
+function stepName(start, unit) {
+  const date = new Date(start);
+  if (unit === "day") return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return unit === "hour" ? `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}` : time;
+}
+
+const tooltip = $("tooltip");
+
+function showTooltip(target, title, bucket) {
+  tooltip.replaceChildren(element("div", title, "hint"), ...SERIES.map(([field, label, color]) => {
+    const line = element("div");
+    line.append(key(color), element("strong", number(bucket[field])), ` ${label}`);
+    return line;
+  }));
+  tooltip.hidden = false;
+  const slot = target.getBoundingClientRect();
+  const box = tooltip.getBoundingClientRect();
+  tooltip.style.left = `${Math.max(8, Math.min(slot.right + 8, innerWidth - box.width - 8))}px`;
+  tooltip.style.top = `${Math.max(8, slot.top)}px`;
+}
+
+const hideTooltip = () => { tooltip.hidden = true; };
+addEventListener("scroll", hideTooltip, { passive: true });
+
+function renderTimeline({ unit, buckets }) {
+  hideTooltip();
+  $("timeline-hint").textContent = `Orders by the ${unit} they were created in${unit === "day" ? " (UTC)" : ""}, `
+    + `coloured by their status now${$("period").value === "all" ? "; at most the last 90 days" : ""}.`;
+  $("timeline-table").replaceChildren(...(buckets.length
+    ? buckets.map(b => row([stepName(b.start, unit), ...SERIES.map(([field]) => number(b[field]))])).reverse()
+    : [emptyRow(4, "No orders")]));
+
+  if (!buckets.some(b => SERIES.some(([field]) => b[field]))) {
+    $("timeline").replaceChildren(element("p", "No orders in this period", "hint"));
+    return;
+  }
+
+  // The top of the scale: the next round number above the tallest column, even so that its half is whole.
+  const tallest = Math.max(...buckets.map(b => SERIES.reduce((sum, [field]) => sum + b[field], 0)));
+  const magnitude = 10 ** Math.floor(Math.log10(tallest));
+  const top = Math.max(2, [1, 2, 4, 6, 8, 10].map(n => n * magnitude).find(n => n >= tallest));
+
+  const chart = element("div", "", "chart");
+  const scale = element("div", "", "scale");
+  scale.append(...[top, top / 2, 0].map(n => element("span", number(n))));
+  const plot = element("div", "", "plot");
+  plot.append(...buckets.map(bucket => {
+    const slot = element("div", "", "slot");
+    const title = stepName(bucket.start, unit);
+    slot.tabIndex = 0;
+    slot.setAttribute("role", "img");
+    slot.setAttribute("aria-label", `${title}: ${SERIES.map(([field, label]) => `${bucket[field]} ${label}`).join(", ")}`);
+    for (const [field, , color] of SERIES) {
+      if (!bucket[field]) continue;
+      const part = element("i");
+      part.style.height = `${bucket[field] / top * 100}%`;
+      part.style.background = `var(--${color})`;
+      slot.append(part);
+    }
+    slot.onpointerenter = slot.onfocus = () => showTooltip(slot, title, bucket);
+    slot.onpointerleave = slot.onblur = hideTooltip;
+    return slot;
+  }));
+  const axis = element("div", "", "axis");
+  const marks = [...new Set([0, Math.floor((buckets.length - 1) / 2), buckets.length - 1])];
+  axis.append(...marks.map(i => element("span", stepName(buckets[i].start, unit))));
+  chart.append(scale, plot, axis);
+  $("timeline").replaceChildren(chart);
+}
+
+const CAUSES = {
+  payment_timeout: "Not paid in time",
+  creation_timeout: "Not confirmed in time",
+  payment_failed: "Payment not created",
+  reservation_failed: "Stock not reserved",
+  products_unavailable: "Products lost or broken",
+  other: "Other",
+};
+
+const seconds = value => value === 0 ? "under 1 s" : `${number(value)} s`;
+
+function renderOrders(data) {
+  renderOrderTiles(data);
+  renderTimeline(data.timeline);
+  $("failures").replaceChildren(...bars(
+    data.failures.map(f => [CAUSES[f.cause] ?? f.cause, f.count, "failed"]), "No failed orders"));
+
+  const { sample, to_payable, to_paid } = data.durations;
+  $("durations").replaceChildren(...[["Payable (PENDING)", to_payable], ["Paid (PAID)", to_paid]].map(
+    ([label, d]) => row([label, d ? seconds(d.median) : "—", d ? seconds(d.p95) : "—"])));
+  $("durations-hint").textContent = `Newest ${number(sample)} completed orders, measured in whole seconds. `
+    + "The time to pay includes waiting for the customer.";
+
+  const { items } = data.products;
+  $("products").replaceChildren(...(items.length
+    ? items.map(p => row([p.product, number(p.orders), number(p.units), money(p.value)]))
+    : [emptyRow(4, "No orders")]));
+  $("products-hint").textContent = `From the newest ${number(data.products.sample)} orders, whatever their status.`;
+}
+
+const PAYMENT_STATUSES = [
+  ["PAID", "completed"], ["CREATED", "progress"], ["PENDING", "progress"],
+  ["REFUNDED", "failed"], ["CANCELED", "failed"], ["FAILED", "failed"],
+];
+const METHODS = { card: "Card", blik: "BLIK", bank_transfer: "Bank transfer" };
+
+function renderPayments({ payments, amounts, attempts }) {
+  $("payment-tiles").replaceChildren(
+    tile("Payments", number(payments.total), "One for each order that got one"),
+    tile("Collected", money(amounts.collected), "Paid and not refunded"),
+    tile("Refunded", money(amounts.refunded), `${number(payments.by_status.REFUNDED)} payments`),
+    tile("Acceptance rate", rate(attempts.acceptance_rate),
+      `${number(attempts.accepted)} accepted, ${number(attempts.rejected)} rejected attempts`),
+  );
+  $("payment-statuses").replaceChildren(...bars(
+    PAYMENT_STATUSES.map(([status, color]) => [status, payments.by_status[status], color]), "No payments"));
+  $("methods").replaceChildren(...attempts.by_method.map(m => row([
+    METHODS[m.method] ?? m.method, number(m.accepted), number(m.rejected), percent(m.accepted, m.accepted + m.rejected),
+  ])));
+}
+
+async function get(url) {
+  const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+// Each service is asked on its own, so one that is down does not hide the figures of the other.
+async function part({ url, render, container, error, name }, mine) {
+  $(container).classList.add("loading");
+  try {
+    const data = await get(url);
+    if (mine !== request) return false;
+    render(data);
+    $(error).textContent = "";
+    $(container).classList.remove("loading");
+    return true;
+  } catch (problem) {
+    // Old figures would belong to another filter or time, so they stay dimmed.
+    if (mine === request) $(error).textContent = `Cannot load the ${name} figures: ${problem.message}`;
+    return false;
+  }
+}
+
+let request = 0;
+let timer = null;
+
+async function load() {
+  const mine = ++request;
+  clearTimeout(timer);
+  $("refresh").disabled = true;
+  const period = $("period").value;
+  const orders = new URLSearchParams({ period, exclude_load_tests: $("exclude").checked ? 1 : 0 });
+  const loaded = await Promise.all([
+    part({ url: `${config.orders}/orders/stats?${orders}`, render: renderOrders,
+           container: "orders", error: "orders-error", name: "order" }, mine),
+    part({ url: `${config.payments}/payments/stats?${new URLSearchParams({ period })}`, render: renderPayments,
+           container: "payments", error: "payments-error", name: "payment" }, mine),
+  ]);
+  if (mine !== request) return;
+  $("refresh").disabled = false;
+  if (loaded.every(Boolean)) $("updated").textContent = `Updated at ${new Date().toLocaleTimeString("en-GB")}`;
+  else $("updated").textContent = "Not fully updated";
+  // The next refresh is timed from the end of this one, so slow answers never pile up.
+  if ($("auto").checked) timer = setTimeout(load, 10000);
+}
+
+$("period").onchange = $("exclude").onchange = $("auto").onchange = $("refresh").onclick = load;
+load();
+</script>
+</body>
+</html>

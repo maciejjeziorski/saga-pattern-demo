@@ -31,8 +31,9 @@ The first start downloads the images and PHP dependencies, creates the Laravel `
 
 | Open | URL |
 |---|---|
-| Order pages | <http://localhost:8000> |
-| Load test | <http://localhost:8000/load> |
+| Web UI | <http://localhost:8000> |
+| Dashboard | <http://localhost:8000/orders/dashboard> |
+| Load test | <http://localhost:8000/orders/high-load> |
 | This README | <http://localhost:8000/readme> |
 | Monitoring (Grafana) | <http://localhost:8005> |
 | RabbitMQ (`saga` / `saga_secret`) | <http://localhost:15672> |
@@ -61,7 +62,7 @@ Every HTTP request (except the `/up` health checks) of the three services and ev
 
 ## Load testing
 
-Use <http://localhost:8000/load>, or a terminal:
+Use <http://localhost:8000/orders/high-load>, or a terminal:
 
 ```bash
 docker compose exec app_web_ui python load_test.py --orders 2000 --concurrency 100
@@ -77,7 +78,7 @@ Telemetry is not free. In an 800-order comparison, disabling it raised throughpu
 
 ## Current status
 
-**Done:** the order saga with idempotent consumers, retries and dead-letter queues; compensation, including refunds; timeouts for unconfirmed and unpaid orders; observability; load testing; live updates of the orders overview over WebSockets; tests and CI.
+**Done:** the order saga with idempotent consumers, retries and dead-letter queues; compensation, including refunds; timeouts for unconfirmed and unpaid orders; observability; load testing; live updates of the orders list over WebSockets; a dashboard of order and payment statistics; tests and CI.
 
 **Not done:** authentication; alerting on dead-lettered messages; automated tests for the worker's retry, dead-letter and reconnect paths. The CI workflow has not yet run on GitHub.
 
@@ -117,13 +118,26 @@ Each service runs containers from one image: `app_<name>` serves HTTP, and `work
 
 ## Web UI
 
-<http://localhost:8000> has five pages, linked in a sidebar menu (on a narrow screen, the menu is above the page): **Readme**, **Orders** (**Order creation wizard**, **Orders overview** and **High load simulation**), **Microservices** (**Databases**, **Payments service**, **Warehouse service**, **Orders service**, **Message broker** and **Monitoring**). The service links, **Message broker** (RabbitMQ) and **Monitoring** (Grafana) open in a new tab; the message broker asks for the broker's user name and password. **Order creation wizard** (`/`) has four sections: create an order (the form starts with random data, and **Clear & repopulate form** generates a new set), read its details, pay for it, and a note to read the details again to see the result; the order ID, payment ID and amount are filled in from the responses. **Orders overview** (`/open`) has two tabs. **In progress** is a live preview of the orders and payments in progress, with their full IDs. Its data arrives and updates over WebSockets (see [Live updates](#live-updates)), which connect as soon as the page is displayed, on either tab. A label says **WebSocket connecting…**, **WebSocket connected** or **WebSocket not working** (with the reason as its tooltip). The dot beside it blinks at every WebSocket message received and turns red while not working. Each table shows at most 20 rows by default; a limit selector under it offers 5, 10, 20, 50 or 100. It lists only `CREATED` or `PENDING` work, with the time left before cancellation; finished orders, paid or failed, are not shown. **All orders** is a table of every order, newest first, with filters by part of the order ID, customer name or email, and by status, total and creation date, and an option to exclude load test orders (those of `load@example.com`). **View** on a row opens a pop-up with all details of the order, which are requested only then. The table shows 5, 10, 20 (default), 50 or 100 orders per page. It does not update live: it loads when the page is opened on that tab or the tab is first shown, and on each search or page change. **High load simulation** (`/load`) runs the load test. It requests the status only while a test is running; opening the page later does not show the results of a finished test. **Readme** (`/readme`) shows this file, including its diagrams. **Databases** (`/databases`) lists the three databases with their default ports and credentials, and recommends entering them in an IDE. It is static text: update it when those defaults change. Right after creating an order, the payment ID may not be there yet; get the details again.
+<http://localhost:8000> has seven pages, linked in a sidebar menu (on a narrow screen, the menu is above the page): **Introduction**, **README.md**, **Orders** (**Dashboard**, **Create order**, **Orders list** and **High load simulation**), **Microservices** (**Databases**, **Payments service**, **Warehouse service**, **Orders service**, **Message broker** and **Monitoring**). The service links, **Message broker** (RabbitMQ) and **Monitoring** (Grafana) open in a new tab; the message broker asks for the broker's user name and password. **Introduction** (`/`), the home page, is a placeholder that says TO-DO. **Create order** (`/orders/create`) has four sections: create an order (the form starts with random data, and **Clear & repopulate form** generates a new set), read its details, pay for it, and a note to read the details again to see the result; the order ID, payment ID and amount are filled in from the responses. **Orders list** (`/orders/list`) has two tabs, each with its own address: `/orders/list/in-progress` (shown for `/orders/list`) and `/orders/list/all`. **In progress** is a live preview of the orders and payments in progress, with their full IDs. Its data arrives and updates over WebSockets (see [Live updates](#live-updates)), which connect as soon as the page is displayed, on either tab. A label says **WebSocket connecting…**, **WebSocket connected** or **WebSocket not working** (with the reason as its tooltip). The dot beside it blinks at every WebSocket message received and turns red while not working. Each table shows at most 20 rows by default; a limit selector under it offers 5, 10, 20, 50 or 100. It lists only `CREATED` or `PENDING` work, with the time left before cancellation; finished orders, paid or failed, are not shown. **All orders** is a table of every order, newest first, with filters by part of the order ID, customer name or email, and by status, total and creation date, and an option to exclude load test orders (those of `load@example.com`). **View** on a row opens a pop-up with all details of the order, which are requested only then. The table shows 5, 10, 20 (default), 50 or 100 orders per page. It does not update live: it loads when the page is opened on that tab or the tab is first shown, and on each search or page change. **Dashboard** (`/orders/dashboard`) shows statistics (see [Dashboard](#dashboard)). **High load simulation** (`/orders/high-load`) runs the load test. It requests the status only while a test is running; opening the page later does not show the results of a finished test. **README.md** (`/readme`) shows this file, including its diagrams. **Databases** (`/databases`) lists the three databases with their default ports and credentials, and recommends entering them in an IDE. It is static text: update it when those defaults change. Right after creating an order, the payment ID may not be there yet; get the details again.
 
 On this page the browser calls `orders_service` and `payments_service` directly, which allow its origin through `config/cors.php`. The load test runs inside the `app_web_ui` container and calls them over their `_web_network`s.
 
-The service is `web_ui/app.py` (server), `load_test.py`, the pages `index.html`, `open.html`, `load.html`, `databases.html` and `readme.html`, and their shared menu `nav.html`. The server uses only Python's standard library. Restart `app_web_ui` after editing it.
+The service is `web_ui/app.py` (server), `load_test.py`, the pages `introduction.html`, `index.html`, `open.html`, `dashboard.html`, `load.html`, `databases.html` and `readme.html`, and their shared menu `nav.html`. The server uses only Python's standard library. Restart `app_web_ui` after editing it.
 
 The README page renders the Markdown in the browser with [marked](https://marked.js.org) and [Mermaid](https://mermaid.js.org), loaded from the jsDelivr CDN, so it needs internet access. Without it, the page shows the plain text. A change to `README.md` shows on reload; if it does not (some editors replace the file, which a single-file mount does not follow), recreate the container with `docker compose up -d --force-recreate app_web_ui`. A plain restart can fail to start it after such a replacement.
+
+### Dashboard
+
+<http://localhost:8000/orders/dashboard> shows figures about the orders created in the last hour, 24 hours, 7 days, 30 days or all time (the default):
+
+- numbers of all, completed (`PAID`), failed and unfinished orders, the success rate, revenue, average order value and the value of orders not completed;
+- orders over time by their status now, per minute, hour or day (UTC days; all time shows at most the last 90);
+- why orders failed;
+- median and 95th percentile of the time until an order is payable and until it is paid;
+- the most ordered products;
+- payments by status, money collected and refunded, and payment attempts by method.
+
+Load test orders can be left out of the order figures, but not of the payment figures: `payments_service` does not know which orders they are. Durations and products come from the newest 1,000 orders of the selection; everything else counts all of it. The figures are computed from the databases on each request. The page loads them when opened, on **Refresh** or a filter change, and every 10 seconds if that is switched on. The browser asks the two services separately, so one that is down does not hide the figures of the other.
 
 ### Live updates
 
