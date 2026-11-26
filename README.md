@@ -248,9 +248,9 @@ flowchart TD
     PAY -->|accepted| PA[PaymentAccepted]
     PAY -->|declined| PR[PaymentRejected]
 
+    PA --> PAID["orders: order PAID"]
     PA --> SHIP{"warehouse:<br/>products still available?"}
     SHIP -->|yes, about 95%| SH[ProductsReservationShipped]
-    SH --> PAID["orders: order PAID"]
     SHIP -->|no, about 5%| UN[ProductsReservationUnavailable]
     UN --> OF
     OF --> REF["payments: paid payment refunded<br/>emits PaymentRefunded"]
@@ -283,7 +283,7 @@ A cancelled order has the status `FAILED`; its `failure_reason` says why.
 - Topic exchange `saga.events`; the routing key is the event type. Each service has `<service>.events`, `.events.retry` and `.events.dead` queues.
 - Delivery is at least once. Handlers record `event_id` in `processed_events` in the same transaction as their changes.
 - Events are written to `outbox_messages` with the state change and published by the worker with broker confirms, so HTTP requests succeed while the broker is down.
-- A failed event is tried 5 times, 3 seconds apart, then dead-lettered. An `OrderCreated` that cannot be processed also produces the matching `...Failed` event.
+- A failed event is tried 5 times, 3 seconds apart, then dead-lettered. An `OrderCreated` that cannot be processed also produces a failure event: `ProductsReservationFailed` from the warehouse, `PaymentFailed` from payments.
 
 Follow the flow in the logs:
 

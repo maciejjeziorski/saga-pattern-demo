@@ -2,6 +2,11 @@
 
 ## 2026-11-26
 
+### chore: Correct the saga flow and an event name in the README
+
+- Show the order becoming PAID when the payment is accepted, not when the products ship
+- Name both failure events instead of the shortened form
+
 ### feat(web): Add a dashboard and a home page and reorganise the menu
 
 - Add a Dashboard page with order and payment statistics
