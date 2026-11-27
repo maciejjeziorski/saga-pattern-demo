@@ -44,6 +44,8 @@ final class SagaEventHandler implements EventHandler
                 EventType::ORDER_CREATED => $this->reserve($event),
                 EventType::ORDER_FAILED => $this->cancel($event),
                 EventType::PAYMENT_ACCEPTED => $this->ship($event),
+                // The products have left already: nothing more to do.
+                EventType::ORDER_COMPLETED => $this->logger->info('Noted OrderCompleted', $event->logContext()),
                 default => $this->logger->warning('Unexpected event', $event->logContext()),
             };
         });

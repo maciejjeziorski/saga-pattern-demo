@@ -11,6 +11,9 @@ final class EventType
 
     public const ORDER_FAILED = 'OrderFailed';
 
+    /** The order was paid and its products shipped: the saga ended successfully. */
+    public const ORDER_COMPLETED = 'OrderCompleted';
+
     public const PRODUCTS_RESERVATION_CONFIRMED = 'ProductsReservationConfirmed';
 
     public const PRODUCTS_RESERVATION_FAILED = 'ProductsReservationFailed';

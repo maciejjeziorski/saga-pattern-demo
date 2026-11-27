@@ -2,6 +2,12 @@
 
 ## 2026-11-27
 
+### feat(warehouse): Receive OrderCompleted
+
+- Subscribe to OrderCompleted and log it
+- Add the event name and subscriptions to the shared messaging code
+- Write the event names in full on the service home page and list ProductsReservationUnavailable
+
 ### feat(payments): Receive OrderCompleted
 
 - Subscribe to OrderCompleted and log it
