@@ -37,6 +37,8 @@ final class SagaEventHandler implements EventHandler
                 EventType::ORDER_CREATED => $this->createPayment($event),
                 EventType::ORDER_PENDING => $this->openPayment($event),
                 EventType::ORDER_FAILED => $this->cancelPayment($event),
+                // The money has been taken already: nothing more to do.
+                EventType::ORDER_COMPLETED => Log::info('Noted OrderCompleted', $event->logContext()),
                 default => Log::warning('Unexpected event', $event->logContext()),
             };
         });

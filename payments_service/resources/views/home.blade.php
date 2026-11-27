@@ -62,8 +62,8 @@
         <section>
             <h2>Events</h2>
             <dl>
-                <dt>Listens</dt><dd>OrderCreated · OrderPending · OrderFailed</dd>
-                <dt>Emits</dt><dd>PaymentCreated · Failed · Accepted · Rejected · Canceled</dd>
+                <dt>Listens</dt><dd>OrderCreated · OrderPending · OrderFailed · OrderCompleted</dd>
+                <dt>Emits</dt><dd>PaymentCreated · PaymentFailed · PaymentCanceled · PaymentAccepted · PaymentRejected · PaymentRefunded</dd>
             </dl>
         </section>
     </main>

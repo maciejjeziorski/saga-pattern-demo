@@ -37,12 +37,14 @@ final class Topology
         'warehouse_service' => [
             EventType::ORDER_CREATED,
             EventType::ORDER_FAILED,
+            EventType::ORDER_COMPLETED,
             EventType::PAYMENT_ACCEPTED,
         ],
         'payments_service' => [
             EventType::ORDER_CREATED,
             EventType::ORDER_PENDING,
             EventType::ORDER_FAILED,
+            EventType::ORDER_COMPLETED,
         ],
     ];
 
