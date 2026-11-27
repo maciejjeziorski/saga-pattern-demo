@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-27
+
+### feat(orders): Emit OrderCompleted at the end of a successful saga
+
+- Emit OrderCompleted once an order is both paid and shipped, whichever is reported first
+- Add shipped_at to orders
+- Do not time out a shipped order whose payment event is still on its way
+- Measure the time to paid from the payment attempt, no longer from the last update
+- Add the event name and the subscriptions of the other services to the shared messaging code
+- Write the event names in full on the service home page
+- Update the README
+- Add tests
+
 ## 2026-11-26
 
 ### chore: Correct the saga flow and an event name in the README

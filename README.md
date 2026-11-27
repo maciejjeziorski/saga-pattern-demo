@@ -210,10 +210,11 @@ Every message is JSON with this envelope:
 | `OrderCreated` | orders | warehouse, payments | `customer_name`, `customer_email`, `products`, `delivery_price`, `total_price` |
 | `OrderPending` | orders | payments | `payment_id` |
 | `OrderFailed` | orders | warehouse, payments (a paid payment is refunded) | `reason` |
+| `OrderCompleted` | orders | warehouse, payments (logged) | none |
 | `ProductsReservationConfirmed` | warehouse | orders | `products` (quantity by name) |
 | `ProductsReservationFailed` | warehouse | orders | `reason` |
 | `ProductsReservationCanceled` | warehouse | orders (logged) | `products` |
-| `ProductsReservationShipped` | warehouse | orders (logged) | `products` |
+| `ProductsReservationShipped` | warehouse | orders | `products` |
 | `ProductsReservationUnavailable` | warehouse | orders | `products`, `reason` |
 | `PaymentCreated` | payments | orders | `payment_id`, `amount`, `payment_url` |
 | `PaymentFailed` | payments | orders | `reason` |
@@ -251,6 +252,7 @@ flowchart TD
     PA --> PAID["orders: order PAID"]
     PA --> SHIP{"warehouse:<br/>products still available?"}
     SHIP -->|yes, about 95%| SH[ProductsReservationShipped]
+    PAID & SH --> DONE["orders: paid and shipped<br/>emits OrderCompleted"]
     SHIP -->|no, about 5%| UN[ProductsReservationUnavailable]
     UN --> OF
     OF --> REF["payments: paid payment refunded<br/>emits PaymentRefunded"]
@@ -265,9 +267,9 @@ flowchart TD
 1. `orders_service` stores the order as `CREATED` and emits `OrderCreated`.
 2. The warehouse reserves stock and payments creates a payment, independently.
 3. With both confirmations, in either order, the order becomes `PENDING` and `OrderPending` makes the payment payable. With either failure it becomes `FAILED`, and `OrderFailed` releases the reservation and cancels the payment.
-4. `PaymentAccepted` makes the warehouse ship the reservation, and the order `PAID`. `PaymentRejected` leaves it `PENDING`.
+4. `PaymentAccepted` makes the warehouse ship the reservation, and the order `PAID`. `PaymentRejected` leaves it `PENDING`. When the order is both paid and shipped (`ProductsReservationShipped`, in either order of arrival), the saga has succeeded and `orders_service` emits `OrderCompleted`. The status stays `PAID`. The warehouse and payments only log the event.
 5. With a small chance (`PRODUCT_UNAVAILABLE_RATE`, 5% by default) the paid-for products turn out to be lost or broken. The warehouse writes them off and emits `ProductsReservationUnavailable`. The order becomes `FAILED`, and `OrderFailed` makes payments refund the payment (`PaymentRefunded`).
-6. Timeouts: the orders worker checks about once a second. An order still `CREATED` after `ORDER_CREATION_TIMEOUT` seconds (30), or still `PENDING` after `PAYMENT_TIMEOUT` seconds (60), becomes `FAILED` and emits `OrderFailed`, so the other services compensate. A late reply does not revive it. Payments cancels an unpaid payment, and refunds one that was paid just before the order was cancelled.
+6. Timeouts: the orders worker checks about once a second. An order still `CREATED` after `ORDER_CREATION_TIMEOUT` seconds (30), or still `PENDING` after `PAYMENT_TIMEOUT` seconds (60), becomes `FAILED` and emits `OrderFailed`, so the other services compensate. A late reply does not revive it. A shipped order is not timed out: it was paid, and only the news of the payment is still on its way. Payments cancels an unpaid payment, and refunds one that was paid just before the order was cancelled.
 
 A cancelled order has the status `FAILED`; its `failure_reason` says why.
 

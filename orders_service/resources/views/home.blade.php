@@ -64,8 +64,8 @@
         <section>
             <h2>Events</h2>
             <dl>
-                <dt>Listens</dt><dd>ProductsReservation* · Payment*</dd>
-                <dt>Emits</dt><dd>OrderCreated · OrderPending · OrderFailed</dd>
+                <dt>Listens</dt><dd>ProductsReservationConfirmed · ProductsReservationFailed · ProductsReservationCanceled · ProductsReservationShipped · ProductsReservationUnavailable · PaymentCreated · PaymentFailed · PaymentCanceled · PaymentAccepted · PaymentRejected · PaymentRefunded</dd>
+                <dt>Emits</dt><dd>OrderCreated · OrderPending · OrderFailed · OrderCompleted</dd>
             </dl>
         </section>
     </main>

@@ -140,7 +140,7 @@ final class OrderStatistics
             ->where('status', OrderStatus::Paid->value)
             ->latest()
             ->limit(self::SAMPLE_SIZE)
-            ->get(['id', 'created_at', 'pending_at', 'updated_at']);
+            ->get(['id', 'created_at', 'pending_at', 'last_payment_at']);
 
         $toPayable = [];
         $toPaid = [];
@@ -150,8 +150,10 @@ final class OrderStatistics
                 $toPayable[] = (int) $order->created_at->diffInSeconds($order->pending_at, true);
             }
 
-            // Nothing changes a PAID order, so its last update is the payment.
-            $toPaid[] = (int) $order->created_at->diffInSeconds($order->updated_at, true);
+            // The accepted attempt is the last one of a PAID order.
+            if ($order->last_payment_at !== null) {
+                $toPaid[] = (int) $order->created_at->diffInSeconds(Carbon::parse($order->last_payment_at), true);
+            }
         }
 
         return [

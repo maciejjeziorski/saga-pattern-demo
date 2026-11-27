@@ -44,7 +44,8 @@ final class SagaEventHandler implements EventHandler
                 EventType::PAYMENT_ACCEPTED => $this->paymentAccepted($order, $event),
                 EventType::PAYMENT_REJECTED => $this->paymentRejected($order, $event),
                 EventType::PRODUCTS_RESERVATION_UNAVAILABLE => $this->productsUnavailable($order, $event),
-                // Confirmations of compensation, shipping and refunds need no state change.
+                EventType::PRODUCTS_RESERVATION_SHIPPED => $this->productsShipped($order, $event),
+                // Confirmations of compensation and refunds need no state change.
                 default => Log::info("Noted {$event->eventType}", $event->logContext()),
             };
         });
@@ -66,6 +67,8 @@ final class SagaEventHandler implements EventHandler
         foreach ($limits as [$status, $column, $seconds, $reason]) {
             $ids = Order::where('status', $status)
                 ->where($column, '<=', now()->subSeconds($seconds))
+                // Shipped products were paid for: only the news of the payment is still on its way.
+                ->whereNull('shipped_at')
                 ->limit(100)
                 ->pluck('id');
 
@@ -74,7 +77,7 @@ final class SagaEventHandler implements EventHandler
                     // The order may have moved on since it was selected.
                     $order = Order::lockForUpdate()->find($id);
 
-                    if ($order !== null && $order->status === $status) {
+                    if ($order !== null && $order->status === $status && $order->shipped_at === null) {
                         $this->markFailed($order, $reason);
                     }
                 });
@@ -176,12 +179,43 @@ final class SagaEventHandler implements EventHandler
         if ($order->status === OrderStatus::Failed) {
             // The order failed first, so OrderFailed makes the payments service refund this payment.
             Log::warning('Payment accepted for a FAILED order: it will be refunded', $event->logContext());
-        } else {
-            $order->status = OrderStatus::Paid;
-            Log::info('Order is now PAID', ['order_id' => $order->id]);
+            $order->save();
+
+            return;
         }
 
+        $newlyPaid = $order->status !== OrderStatus::Paid;
+        $order->status = OrderStatus::Paid;
         $order->save();
+        Log::info('Order is now PAID', ['order_id' => $order->id]);
+
+        // The news of the shipment can arrive before that of the payment.
+        if ($newlyPaid && $order->shipped_at !== null) {
+            $this->complete($order);
+        }
+    }
+
+    private function productsShipped(Order $order, EventEnvelope $event): void
+    {
+        if ($order->status === OrderStatus::Failed || $order->shipped_at !== null) {
+            $this->ignore($order, $event);
+
+            return;
+        }
+
+        $order->shipped_at = now();
+        $order->save();
+
+        if ($order->status === OrderStatus::Paid) {
+            $this->complete($order);
+        }
+    }
+
+    /** The one place where an order is completed: paid and shipped, nothing can undo it. */
+    private function complete(Order $order): void
+    {
+        $this->emit(EventType::ORDER_COMPLETED, $order, []);
+        Log::info('Order is completed', ['order_id' => $order->id]);
     }
 
     private function paymentRejected(Order $order, EventEnvelope $event): void

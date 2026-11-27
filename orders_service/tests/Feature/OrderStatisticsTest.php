@@ -54,7 +54,7 @@ class OrderStatisticsTest extends TestCase
     {
         $this->order(OrderStatus::Paid, 10, [
             'pending_at' => now()->subMinutes(10)->addSeconds(3),
-            'updated_at' => now()->subMinutes(10)->addSeconds(8),
+            'last_payment_at' => now()->subMinutes(10)->addSeconds(8)->toIso8601String(),
         ]);
         $this->order(OrderStatus::Failed, 20, ['failure_reason' => 'PaymentFailed: too much']);
         $this->order(OrderStatus::Failed, 20, ['failure_reason' => 'Timeout: the payment was not made in time']);

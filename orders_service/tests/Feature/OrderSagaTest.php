@@ -131,6 +131,54 @@ class OrderSagaTest extends TestCase
         return $id;
     }
 
+    public static function completionOrders(): array
+    {
+        return [
+            'payment first' => [[EventType::PAYMENT_ACCEPTED, EventType::PRODUCTS_RESERVATION_SHIPPED]],
+            'shipment first' => [[EventType::PRODUCTS_RESERVATION_SHIPPED, EventType::PAYMENT_ACCEPTED]],
+        ];
+    }
+
+    #[DataProvider('completionOrders')]
+    public function testAPaidAndShippedOrderIsCompletedOnce(array $types): void
+    {
+        $id = $this->pending();
+
+        $this->receive($types[0], $id, ['payment_method' => 'card']);
+        $this->assertNotContains(EventType::ORDER_COMPLETED, $this->emitted());
+
+        $second = $this->receive($types[1], $id, ['payment_method' => 'card']);
+        $this->receive($types[1], $id, event: $second); // redelivery
+        $this->receive(EventType::PRODUCTS_RESERVATION_SHIPPED, $id); // duplicate shipment
+
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'PAID');
+        $this->assertSame(
+            [EventType::ORDER_CREATED, EventType::ORDER_PENDING, EventType::ORDER_COMPLETED],
+            $this->emitted(),
+        );
+    }
+
+    public function testAShippedOrderIsNotCancelledWhileThePaymentEventIsOnItsWay(): void
+    {
+        config(['saga.payment_timeout' => 60]);
+        $id = $this->pending();
+        $this->receive(EventType::PRODUCTS_RESERVATION_SHIPPED, $id);
+
+        $this->travel(61)->seconds();
+        app(SagaEventHandler::class)->expireOverdue();
+
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'PENDING');
+    }
+
+    public function testAFailedOrderIsNotCompletedByALateShipment(): void
+    {
+        $id = $this->createOrder();
+        $this->receive(EventType::PRODUCTS_RESERVATION_FAILED, $id, ['reason' => 'none left']);
+        $this->receive(EventType::PRODUCTS_RESERVATION_SHIPPED, $id);
+
+        $this->assertNotContains(EventType::ORDER_COMPLETED, $this->emitted());
+    }
+
     public function testUnavailableProductsCancelAPaidOrder(): void
     {
         $id = $this->pending();

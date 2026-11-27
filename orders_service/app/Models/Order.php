@@ -33,6 +33,7 @@ class Order extends Model
             'total_price_cents' => 'integer',
             'reservation_confirmed_at' => 'datetime',
             'pending_at' => 'datetime',
+            'shipped_at' => 'datetime',
             'last_payment_success' => 'boolean',
         ];
     }
