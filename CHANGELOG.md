@@ -2,6 +2,13 @@
 
 ## 2026-11-27
 
+### feat(web): Fill the introduction page
+
+- Explain the purpose of the project and the choreography saga
+- Add a diagram of the services and their events and two sequence diagrams of the event flow
+- Write all event names in full and include OrderCompleted
+- Update the README
+
 ### feat(warehouse): Receive OrderCompleted
 
 - Subscribe to OrderCompleted and log it
