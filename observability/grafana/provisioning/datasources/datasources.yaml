@@ -4,13 +4,13 @@ datasources:
   - name: Prometheus
     uid: prometheus
     type: prometheus
-    url: http://observability_prometheus:9090
+    url: http://monitoring_prometheus:9090
     isDefault: true
 
   - name: Tempo
     uid: tempo
     type: tempo
-    url: http://observability_tempo:3200
+    url: http://monitoring_tempo:3200
     jsonData:
       tracesToLogsV2:
         datasourceUid: loki
@@ -22,7 +22,7 @@ datasources:
   - name: Loki
     uid: loki
     type: loki
-    url: http://observability_loki:3100
+    url: http://monitoring_loki:3100
     jsonData:
       derivedFields:
         - name: trace

@@ -29,7 +29,7 @@ services:
       ORDER_CREATION_TIMEOUT: ${ORDER_CREATION_TIMEOUT:-30}
       PAYMENT_TIMEOUT: ${PAYMENT_TIMEOUT:-60}
       OTEL_SERVICE_NAME: orders_service
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-collector:4318
       DB_CONNECTION: mysql
       DB_HOST: db_orders
       DB_PORT: 3306
@@ -83,7 +83,7 @@ services:
       # Requests served at the same time.
       PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
       OTEL_SERVICE_NAME: warehouse_service
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-collector:4318
       DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@db_warehouse:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
     networks:
@@ -123,7 +123,7 @@ services:
       # Requests served at the same time.
       PHP_CLI_SERVER_WORKERS: ${PHP_SERVER_WORKERS:-8}
       OTEL_SERVICE_NAME: payments_service
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-collector:4318
       DB_CONNECTION: pgsql
       DB_HOST: db_payments
       DB_PORT: 5432
@@ -212,7 +212,7 @@ services:
       ORDER_CREATION_TIMEOUT: ${ORDER_CREATION_TIMEOUT:-30}
       PAYMENT_TIMEOUT: ${PAYMENT_TIMEOUT:-60}
       OTEL_SERVICE_NAME: orders_worker
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-collector:4318
       DB_CONNECTION: mysql
       DB_HOST: db_orders
       DB_PORT: 3306
@@ -297,7 +297,7 @@ services:
       # Chance, in percent, that paid-for products turn out to be unavailable.
       PRODUCT_UNAVAILABLE_RATE: ${PRODUCT_UNAVAILABLE_RATE:-5}
       OTEL_SERVICE_NAME: warehouse_worker
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-collector:4318
       DATABASE_URL: postgresql://${WAREHOUSE_DB_USER:-warehouse}:${WAREHOUSE_DB_PASSWORD:-warehouse_secret}@db_warehouse:5432/${WAREHOUSE_DB_NAME:-warehouse}?serverVersion=18&charset=utf8
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
     networks:
@@ -323,7 +323,7 @@ services:
     environment:
       HOME: /tmp
       OTEL_SERVICE_NAME: payments_worker
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability-collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-collector:4318
       DB_CONNECTION: pgsql
       DB_HOST: db_payments
       DB_PORT: 5432
@@ -481,7 +481,7 @@ services:
   # Observability: the services push traces and logs to the collector. Each has its own
   # telemetry network, so the collector does not connect the services to each other.
 
-  observability_collector:
+  monitoring_collector:
     image: otel/opentelemetry-collector-contrib:0.166.0
     command: ["--config=/etc/otel-collector.yaml"]
     volumes:
@@ -490,31 +490,31 @@ services:
     # names, and the OpenTelemetry SDK then turns telemetry off.
     networks:
       orders_telemetry_network:
-        aliases: [observability-collector]
+        aliases: [monitoring-collector]
       warehouse_telemetry_network:
-        aliases: [observability-collector]
+        aliases: [monitoring-collector]
       payments_telemetry_network:
-        aliases: [observability-collector]
+        aliases: [monitoring-collector]
       broker_telemetry_network:
-      observability_network:
+      monitoring_network:
 
   # Traces
-  observability_tempo:
+  monitoring_tempo:
     image: grafana/tempo:3.0.0
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
       - ./observability/tempo.yaml:/etc/tempo.yaml:ro
     networks:
-      - observability_network
+      - monitoring_network
 
   # Logs
-  observability_loki:
+  monitoring_loki:
     image: grafana/loki:3.7.11
     networks:
-      - observability_network
+      - monitoring_network
 
   # Metrics
-  observability_prometheus:
+  monitoring_prometheus:
     image: prom/prometheus:v3.16.0
     command:
       - --config.file=/etc/prometheus/prometheus.yaml
@@ -524,9 +524,9 @@ services:
     volumes:
       - ./observability/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
     networks:
-      - observability_network
+      - monitoring_network
 
-  observability_grafana:
+  monitoring_grafana:
     image: grafana/grafana:13.3.2
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-8005}:3000"
@@ -544,7 +544,7 @@ services:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
     networks:
-      - observability_network
+      - monitoring_network
 
 networks:
   orders_internal_network:
@@ -560,7 +560,7 @@ networks:
   warehouse_telemetry_network:
   payments_telemetry_network:
   broker_telemetry_network:
-  observability_network:
+  monitoring_network:
 
 volumes:
   orders_db_data:

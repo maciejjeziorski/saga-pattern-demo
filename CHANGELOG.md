@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+### chore(monitoring): Rename the observability containers
+
+- Rename the observability containers and network to the monitoring prefix
+- Rename the collector alias to monitoring-collector and point the services to it
+- Update the collector and Grafana data source addresses
+
 ### feat(web): Rename the web UI to Web Service and extend the introduction
 
 - Rename the web_ui directory to web_service and the app_web_ui container to service_web

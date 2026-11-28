@@ -38,13 +38,13 @@ processors:
 
 exporters:
   otlp_grpc/tempo:
-    endpoint: observability_tempo:4317
+    endpoint: monitoring_tempo:4317
     tls:
       insecure: true
   otlp_http/loki:
-    endpoint: http://observability_loki:3100/otlp
+    endpoint: http://monitoring_loki:3100/otlp
   otlp_http/prometheus:
-    endpoint: http://observability_prometheus:9090/api/v1/otlp
+    endpoint: http://monitoring_prometheus:9090/api/v1/otlp
 
 service:
   pipelines:
