@@ -2,6 +2,12 @@
 
 ## 2026-11-28
 
+### chore(payments): Rename the reservation events, the container and the origins setting
+
+- Rename the ProductsReservation events to Reservation events in the shared messaging code
+- Rename the app_payments container to service_payments
+- Rename WEB_UI_ORIGINS to WEB_SERVICE_ORIGINS
+
 ### chore(orders): Rename the reservation events, the container and the origins setting
 
 - Rename the ProductsReservation events to Reservation events
