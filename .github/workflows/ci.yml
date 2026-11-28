@@ -74,4 +74,4 @@ jobs:
       - name: Compose file is valid
         run: docker compose config --quiet
       - name: Python files compile
-        run: python3 -m py_compile web_ui/*.py
+        run: python3 -m py_compile web_service/*.py

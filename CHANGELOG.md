@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+### feat(web): Rename the web UI to Web Service and extend the introduction
+
+- Rename the web_ui directory to web_service and the app_web_ui container to service_web
+- Rename WEB_UI_PORT to WEB_SERVICE_PORT and the network to web_service_network
+- Move the pages to resources and name them after their titles
+- Describe the ideas being tested on the introduction page
+- Place the orders database above its service in the first diagram
+- Use the new reservation event names in the diagrams
+
 ### chore(warehouse): Rename the reservation events and the container
 
 - Rename the ProductsReservation events to Reservation events

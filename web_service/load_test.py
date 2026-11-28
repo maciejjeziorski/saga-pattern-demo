@@ -7,7 +7,7 @@ Every order is checked against the final state it should reach.
 
 Used by the web page /load, or from a terminal:
 
-    docker compose exec web_ui python load_test.py --orders 500 --concurrency 20
+    docker compose exec service_web python load_test.py --orders 500 --concurrency 20
 """
 import argparse
 import json

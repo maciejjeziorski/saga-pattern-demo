@@ -1,4 +1,4 @@
-"""The web UI: the order pages, the control of the load test and the README.
+"""The Web Service: the order pages, the control of the load test and the README.
 
 The order pages (/orders/create and /orders/list) and the dashboard
 (/orders/dashboard) call the services from the browser. The load test
@@ -26,8 +26,12 @@ CONFIG = {
 }
 
 
+# The pages and their shared menu.
+RESOURCES = Path(__file__).with_name("resources")
+
+
 def read(name):
-    return Path(__file__).with_name(name).read_text(encoding="utf-8")
+    return (RESOURCES / name).read_text(encoding="utf-8")
 
 
 def page(name, path):
@@ -44,8 +48,8 @@ def page(name, path):
 README = Path(os.environ.get("README_PATH", Path(__file__).parent.parent / "README.md"))
 
 # Read once at startup: restart the container after editing a page.
-FILES = {"/": "introduction.html", "/orders/dashboard": "dashboard.html", "/orders/create": "index.html", "/orders/list": "open.html",
-         "/orders/high-load": "load.html", "/databases": "databases.html", "/readme": "readme.html"}
+FILES = {"/": "introduction.html", "/orders/dashboard": "dashboard.html", "/orders/create": "create-order.html",
+         "/orders/list": "orders-list.html", "/orders/high-load": "high-load-simulation.html", "/databases": "databases.html", "/readme": "readme.html"}
 PAGES = {path: page(name, path) for path, name in FILES.items()}
 # Each tab of the orders list has an address of its own; the page shows the tab named by it.
 PAGES.update(dict.fromkeys(("/orders/list/in-progress", "/orders/list/all"), PAGES["/orders/list"]))
@@ -115,5 +119,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print("Web UI listening on port 8000", flush=True)
+    print("Web Service listening on port 8000", flush=True)
     ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
