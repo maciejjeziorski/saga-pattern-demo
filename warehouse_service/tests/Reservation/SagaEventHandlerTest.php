@@ -45,7 +45,7 @@ final class SagaEventHandlerTest extends KernelTestCase
 
         self::assertSame([7, 3], $this->stock('test-widget'));
         self::assertSame('CONFIRMED', $this->reservationStatus());
-        self::assertSame([EventType::PRODUCTS_RESERVATION_CONFIRMED], $this->emitted());
+        self::assertSame([EventType::RESERVATION_CONFIRMED], $this->emitted());
     }
 
     public function testNothingIsReservedWhenOneProductIsShort(): void
@@ -55,7 +55,7 @@ final class SagaEventHandlerTest extends KernelTestCase
         self::assertSame([10, 0], $this->stock('test-widget'));
         self::assertSame([1, 0], $this->stock('test-gadget'));
         self::assertSame('FAILED', $this->reservationStatus());
-        self::assertSame([EventType::PRODUCTS_RESERVATION_FAILED], $this->emitted());
+        self::assertSame([EventType::RESERVATION_FAILED], $this->emitted());
     }
 
     public function testAnUnknownProductFailsTheReservation(): void
@@ -63,7 +63,7 @@ final class SagaEventHandlerTest extends KernelTestCase
         $this->orderCreated([['product' => 'unicorn', 'count' => 1]]);
 
         self::assertSame('FAILED', $this->reservationStatus());
-        self::assertSame([EventType::PRODUCTS_RESERVATION_FAILED], $this->emitted());
+        self::assertSame([EventType::RESERVATION_FAILED], $this->emitted());
     }
 
     public function testAnInvalidProductLineFailsTheReservation(): void
@@ -71,7 +71,7 @@ final class SagaEventHandlerTest extends KernelTestCase
         $this->orderCreated([['product' => 'test-widget', 'count' => 0]]);
 
         self::assertSame([10, 0], $this->stock('test-widget'));
-        self::assertSame([EventType::PRODUCTS_RESERVATION_FAILED], $this->emitted());
+        self::assertSame([EventType::RESERVATION_FAILED], $this->emitted());
     }
 
     public function testARedeliveredEventReservesOnlyOnce(): void
@@ -80,7 +80,7 @@ final class SagaEventHandlerTest extends KernelTestCase
         $this->handler()->handle($event);
 
         self::assertSame([8, 2], $this->stock('test-widget'));
-        self::assertSame([EventType::PRODUCTS_RESERVATION_CONFIRMED], $this->emitted());
+        self::assertSame([EventType::RESERVATION_CONFIRMED], $this->emitted());
     }
 
     public function testOrderFailedReleasesTheStockOnce(): void
@@ -92,7 +92,7 @@ final class SagaEventHandlerTest extends KernelTestCase
         self::assertSame([10, 0], $this->stock('test-widget'));
         self::assertSame('CANCELED', $this->reservationStatus());
         self::assertSame(
-            [EventType::PRODUCTS_RESERVATION_CONFIRMED, EventType::PRODUCTS_RESERVATION_CANCELED],
+            [EventType::RESERVATION_CONFIRMED, EventType::RESERVATION_CANCELED],
             $this->emitted(),
         );
     }
@@ -116,7 +116,7 @@ final class SagaEventHandlerTest extends KernelTestCase
         self::assertSame([8, 0], $this->stock('test-widget'));
         self::assertSame('SHIPPED', $this->reservationStatus());
         self::assertSame(
-            [EventType::PRODUCTS_RESERVATION_CONFIRMED, EventType::PRODUCTS_RESERVATION_SHIPPED],
+            [EventType::RESERVATION_CONFIRMED, EventType::RESERVATION_SHIPPED],
             $this->emitted(),
         );
     }
@@ -132,7 +132,7 @@ final class SagaEventHandlerTest extends KernelTestCase
         self::assertSame([8, 0], $this->stock('test-widget'));
         self::assertSame('UNAVAILABLE', $this->reservationStatus());
         self::assertSame(
-            [EventType::PRODUCTS_RESERVATION_CONFIRMED, EventType::PRODUCTS_RESERVATION_UNAVAILABLE],
+            [EventType::RESERVATION_CONFIRMED, EventType::RESERVATION_UNAVAILABLE],
             $this->emitted(),
         );
 
@@ -165,7 +165,7 @@ final class SagaEventHandlerTest extends KernelTestCase
         $this->handler()->giveUp($event, new RuntimeException('database trouble'));
 
         self::assertSame('FAILED', $this->reservationStatus());
-        self::assertSame([EventType::PRODUCTS_RESERVATION_FAILED], $this->emitted());
+        self::assertSame([EventType::RESERVATION_FAILED], $this->emitted());
     }
 
     private function handler(?int $unavailableRate = null): SagaEventHandler

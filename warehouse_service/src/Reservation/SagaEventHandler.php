@@ -93,7 +93,7 @@ final class SagaEventHandler implements EventHandler
         }
 
         $this->reservations->add($event->orderId, ReservationStatus::Confirmed, $items->quantities);
-        $this->emit(EventType::PRODUCTS_RESERVATION_CONFIRMED, $event->orderId, ['products' => $items->quantities]);
+        $this->emit(EventType::RESERVATION_CONFIRMED, $event->orderId, ['products' => $items->quantities]);
         $this->logger->info('Products reserved', $event->logContext());
     }
 
@@ -118,7 +118,7 @@ final class SagaEventHandler implements EventHandler
             $this->stock->release($reservation->quantities);
             $this->reservations->changeStatus($event->orderId, ReservationStatus::Canceled);
             $this->emit(
-                EventType::PRODUCTS_RESERVATION_CANCELED,
+                EventType::RESERVATION_CANCELED,
                 $event->orderId,
                 ['products' => $reservation->quantities],
             );
@@ -143,7 +143,7 @@ final class SagaEventHandler implements EventHandler
         if (random_int(1, 100) <= $this->unavailableRate) {
             $this->stock->writeOff($reservation->quantities);
             $this->reservations->changeStatus($event->orderId, ReservationStatus::Unavailable);
-            $this->emit(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $event->orderId, [
+            $this->emit(EventType::RESERVATION_UNAVAILABLE, $event->orderId, [
                 'products' => $reservation->quantities,
                 'reason' => 'The products are lost or broken and cannot be shipped.',
             ]);
@@ -154,14 +154,14 @@ final class SagaEventHandler implements EventHandler
 
         $this->stock->ship($reservation->quantities);
         $this->reservations->changeStatus($event->orderId, ReservationStatus::Shipped);
-        $this->emit(EventType::PRODUCTS_RESERVATION_SHIPPED, $event->orderId, ['products' => $reservation->quantities]);
+        $this->emit(EventType::RESERVATION_SHIPPED, $event->orderId, ['products' => $reservation->quantities]);
         $this->logger->info('Reservation ready for dispatch', $event->logContext());
     }
 
     private function recordFailure(EventEnvelope $event, string $reason): void
     {
         $this->reservations->add($event->orderId, ReservationStatus::Failed, failureReason: mb_substr($reason, 0, 255));
-        $this->emit(EventType::PRODUCTS_RESERVATION_FAILED, $event->orderId, ['reason' => $reason]);
+        $this->emit(EventType::RESERVATION_FAILED, $event->orderId, ['reason' => $reason]);
         $this->logger->warning('Reservation failed', $event->logContext() + ['reason' => $reason]);
     }
 

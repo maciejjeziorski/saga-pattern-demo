@@ -2,6 +2,11 @@
 
 ## 2026-11-28
 
+### chore(warehouse): Rename the reservation events and the container
+
+- Rename the ProductsReservation events to Reservation events
+- Rename the app_warehouse container to service_warehouse
+
 ### chore(payments): Rename the reservation events, the container and the origins setting
 
 - Rename the ProductsReservation events to Reservation events in the shared messaging code

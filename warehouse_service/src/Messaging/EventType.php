@@ -14,16 +14,16 @@ final class EventType
     /** The order was paid and its products shipped: the saga ended successfully. */
     public const ORDER_COMPLETED = 'OrderCompleted';
 
-    public const PRODUCTS_RESERVATION_CONFIRMED = 'ProductsReservationConfirmed';
+    public const RESERVATION_CONFIRMED = 'ReservationConfirmed';
 
-    public const PRODUCTS_RESERVATION_FAILED = 'ProductsReservationFailed';
+    public const RESERVATION_FAILED = 'ReservationFailed';
 
-    public const PRODUCTS_RESERVATION_CANCELED = 'ProductsReservationCanceled';
+    public const RESERVATION_CANCELED = 'ReservationCanceled';
 
-    public const PRODUCTS_RESERVATION_SHIPPED = 'ProductsReservationShipped';
+    public const RESERVATION_SHIPPED = 'ReservationShipped';
 
     /** The goods were reserved and paid for, but cannot be handed over. */
-    public const PRODUCTS_RESERVATION_UNAVAILABLE = 'ProductsReservationUnavailable';
+    public const RESERVATION_UNAVAILABLE = 'ReservationUnavailable';
 
     public const PAYMENT_CREATED = 'PaymentCreated';
 

@@ -22,11 +22,11 @@ final class Topology
 
     private const BINDINGS = [
         'orders_service' => [
-            EventType::PRODUCTS_RESERVATION_CONFIRMED,
-            EventType::PRODUCTS_RESERVATION_FAILED,
-            EventType::PRODUCTS_RESERVATION_CANCELED,
-            EventType::PRODUCTS_RESERVATION_SHIPPED,
-            EventType::PRODUCTS_RESERVATION_UNAVAILABLE,
+            EventType::RESERVATION_CONFIRMED,
+            EventType::RESERVATION_FAILED,
+            EventType::RESERVATION_CANCELED,
+            EventType::RESERVATION_SHIPPED,
+            EventType::RESERVATION_UNAVAILABLE,
             EventType::PAYMENT_CREATED,
             EventType::PAYMENT_FAILED,
             EventType::PAYMENT_CANCELED,
