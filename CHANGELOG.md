@@ -2,6 +2,13 @@
 
 ## 2026-11-28
 
+### chore: Condense the README
+
+- Add the purpose of the project and the ideas being tested
+- List all addresses and credentials in one table, including Grafana
+- Replace long paragraphs with tables and short lists
+- Use the new event, container, directory and setting names
+
 ### chore(monitoring): Rename the observability containers
 
 - Rename the observability containers and network to the monitoring prefix
