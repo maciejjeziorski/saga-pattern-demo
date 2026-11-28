@@ -83,6 +83,14 @@ class OrderStatisticsTest extends TestCase
             ->assertJsonPath('timeline.buckets.0.in_progress', 1);
     }
 
+    public function testItRecognisesFailureReasonsWithTheOldAndTheNewEventNames(): void
+    {
+        $this->order(OrderStatus::Failed, 5, ['failure_reason' => 'ReservationFailed: none left']);
+        $this->order(OrderStatus::Failed, 5, ['failure_reason' => 'ProductsReservationFailed: none left']);
+
+        $this->getJson('/orders/stats')->assertJsonPath('failures', [['cause' => 'reservation_failed', 'count' => 2]]);
+    }
+
     public function testItKeepsToThePeriodAndCanExcludeLoadTests(): void
     {
         $this->order(OrderStatus::Paid, 5);

@@ -7,7 +7,7 @@ name: saga
 # No two application services share a network, so they only communicate through the broker.
 
 services:
-  app_orders:
+  service_orders:
     build: ./orders_service
     image: saga-orders_service
     working_dir: /var/www/html
@@ -39,7 +39,7 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-saga}:${RABBITMQ_PASSWORD:-saga_secret}@message_broker:5672/%2f
       LOG_CHANNEL: stack
       LOG_STACK: stderr,otel
-      WEB_UI_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
+      WEB_SERVICE_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: orders
       REVERB_APP_KEY: ${ORDERS_WS_KEY:-orders_ws_key}
@@ -187,7 +187,7 @@ services:
       ORDERS_WS_URL: ws://localhost:${ORDERS_WS_PORT:-8011}/app/${ORDERS_WS_KEY:-orders_ws_key}
       PAYMENTS_WS_URL: ws://localhost:${PAYMENTS_WS_PORT:-8013}/app/${PAYMENTS_WS_KEY:-payments_ws_key}
       # The load test calls the services directly, over the networks below.
-      ORDERS_INTERNAL_URL: http://app_orders:8000
+      ORDERS_INTERNAL_URL: http://service_orders:8000
       PAYMENTS_INTERNAL_URL: http://app_payments:8000
     networks:
       - web_ui_network
@@ -256,7 +256,7 @@ services:
       REVERB_APP_ID: orders
       REVERB_APP_KEY: ${ORDERS_WS_KEY:-orders_ws_key}
       REVERB_APP_SECRET: ${ORDERS_WS_SECRET:-orders_ws_secret}
-      WEB_UI_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
+      WEB_SERVICE_ORIGINS: http://localhost:${WEB_UI_PORT:-8000},http://127.0.0.1:${WEB_UI_PORT:-8000}
       DB_CONNECTION: mysql
       DB_HOST: db_orders
       DB_PORT: 3306

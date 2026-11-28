@@ -37,14 +37,14 @@ final class SagaEventHandler implements EventHandler
                 ?? throw new RuntimeException("Unknown order {$event->orderId}.");
 
             match ($event->eventType) {
-                EventType::PRODUCTS_RESERVATION_CONFIRMED => $this->reservationConfirmed($order, $event),
+                EventType::RESERVATION_CONFIRMED => $this->reservationConfirmed($order, $event),
                 EventType::PAYMENT_CREATED => $this->paymentCreated($order, $event),
-                EventType::PRODUCTS_RESERVATION_FAILED,
+                EventType::RESERVATION_FAILED,
                 EventType::PAYMENT_FAILED => $this->fail($order, $event),
                 EventType::PAYMENT_ACCEPTED => $this->paymentAccepted($order, $event),
                 EventType::PAYMENT_REJECTED => $this->paymentRejected($order, $event),
-                EventType::PRODUCTS_RESERVATION_UNAVAILABLE => $this->productsUnavailable($order, $event),
-                EventType::PRODUCTS_RESERVATION_SHIPPED => $this->productsShipped($order, $event),
+                EventType::RESERVATION_UNAVAILABLE => $this->productsUnavailable($order, $event),
+                EventType::RESERVATION_SHIPPED => $this->productsShipped($order, $event),
                 // Confirmations of compensation and refunds need no state change.
                 default => Log::info("Noted {$event->eventType}", $event->logContext()),
             };

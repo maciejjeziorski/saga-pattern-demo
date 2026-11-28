@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-28
+
+### chore(orders): Rename the reservation events, the container and the origins setting
+
+- Rename the ProductsReservation events to Reservation events
+- Keep recognising the old names in stored failure reasons
+- Rename the app_orders container to service_orders
+- Rename WEB_UI_ORIGINS to WEB_SERVICE_ORIGINS
+- Add a test
+
 ## 2026-11-27
 
 ### feat(web): Fill the introduction page

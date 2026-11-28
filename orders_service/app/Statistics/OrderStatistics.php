@@ -20,13 +20,16 @@ final class OrderStatistics
 
     private const TOP_PRODUCTS = 8;
 
-    /** Why an order failed, recognised by the beginning of its failure_reason. */
+    /**
+     * Why an order failed, recognised by the beginning of its failure_reason. Orders that failed
+     * before the reservation events were renamed still carry the old names.
+     */
     private const CAUSES = [
-        'payment_timeout' => 'Timeout: the payment',
-        'creation_timeout' => 'Timeout: the stock',
-        'payment_failed' => 'PaymentFailed:',
-        'reservation_failed' => 'ProductsReservationFailed:',
-        'products_unavailable' => 'ProductsReservationUnavailable:',
+        'payment_timeout' => ['Timeout: the payment'],
+        'creation_timeout' => ['Timeout: the stock'],
+        'payment_failed' => ['PaymentFailed:'],
+        'reservation_failed' => ['ReservationFailed:', 'ProductsReservationFailed:'],
+        'products_unavailable' => ['ReservationUnavailable:', 'ProductsReservationUnavailable:'],
     ];
 
     private ?Carbon $from;
@@ -108,11 +111,14 @@ final class OrderStatistics
      */
     private function failures(): array
     {
-        $cases = str_repeat('when failure_reason like ? then ? ', count(self::CAUSES));
+        $cases = '';
         $bindings = [];
 
-        foreach (self::CAUSES as $cause => $prefix) {
-            array_push($bindings, $prefix . '%', $cause);
+        foreach (self::CAUSES as $cause => $prefixes) {
+            foreach ($prefixes as $prefix) {
+                $cases .= 'when failure_reason like ? then ? ';
+                array_push($bindings, $prefix . '%', $cause);
+            }
         }
 
         $rows = $this->orders()->toBase()

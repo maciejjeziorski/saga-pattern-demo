@@ -52,8 +52,8 @@ class OrderSagaTest extends TestCase
     public static function arrivalOrders(): array
     {
         return [
-            'reservation first' => [[EventType::PRODUCTS_RESERVATION_CONFIRMED, EventType::PAYMENT_CREATED]],
-            'payment first' => [[EventType::PAYMENT_CREATED, EventType::PRODUCTS_RESERVATION_CONFIRMED]],
+            'reservation first' => [[EventType::RESERVATION_CONFIRMED, EventType::PAYMENT_CREATED]],
+            'payment first' => [[EventType::PAYMENT_CREATED, EventType::RESERVATION_CONFIRMED]],
         ];
     }
 
@@ -78,7 +78,7 @@ class OrderSagaTest extends TestCase
     {
         $id = $this->createOrder();
 
-        $this->receive(EventType::PRODUCTS_RESERVATION_FAILED, $id, ['reason' => 'out of stock']);
+        $this->receive(EventType::RESERVATION_FAILED, $id, ['reason' => 'out of stock']);
         $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
         $this->receive(EventType::PAYMENT_FAILED, $id, ['reason' => 'too large']);
 
@@ -89,7 +89,7 @@ class OrderSagaTest extends TestCase
     public function testRejectionAllowsARetryAndOldEventsDoNotOverwriteNewerOnes(): void
     {
         $id = $this->createOrder();
-        $this->receive(EventType::PRODUCTS_RESERVATION_CONFIRMED, $id);
+        $this->receive(EventType::RESERVATION_CONFIRMED, $id);
         $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
 
         $rejected = EventEnvelope::create(
@@ -125,7 +125,7 @@ class OrderSagaTest extends TestCase
     private function pending(): string
     {
         $id = $this->createOrder();
-        $this->receive(EventType::PRODUCTS_RESERVATION_CONFIRMED, $id);
+        $this->receive(EventType::RESERVATION_CONFIRMED, $id);
         $this->receive(EventType::PAYMENT_CREATED, $id, self::PAYMENT);
 
         return $id;
@@ -134,8 +134,8 @@ class OrderSagaTest extends TestCase
     public static function completionOrders(): array
     {
         return [
-            'payment first' => [[EventType::PAYMENT_ACCEPTED, EventType::PRODUCTS_RESERVATION_SHIPPED]],
-            'shipment first' => [[EventType::PRODUCTS_RESERVATION_SHIPPED, EventType::PAYMENT_ACCEPTED]],
+            'payment first' => [[EventType::PAYMENT_ACCEPTED, EventType::RESERVATION_SHIPPED]],
+            'shipment first' => [[EventType::RESERVATION_SHIPPED, EventType::PAYMENT_ACCEPTED]],
         ];
     }
 
@@ -149,7 +149,7 @@ class OrderSagaTest extends TestCase
 
         $second = $this->receive($types[1], $id, ['payment_method' => 'card']);
         $this->receive($types[1], $id, event: $second); // redelivery
-        $this->receive(EventType::PRODUCTS_RESERVATION_SHIPPED, $id); // duplicate shipment
+        $this->receive(EventType::RESERVATION_SHIPPED, $id); // duplicate shipment
 
         $this->getJson("/orders/{$id}")->assertJsonPath('status', 'PAID');
         $this->assertSame(
@@ -162,7 +162,7 @@ class OrderSagaTest extends TestCase
     {
         config(['saga.payment_timeout' => 60]);
         $id = $this->pending();
-        $this->receive(EventType::PRODUCTS_RESERVATION_SHIPPED, $id);
+        $this->receive(EventType::RESERVATION_SHIPPED, $id);
 
         $this->travel(61)->seconds();
         app(SagaEventHandler::class)->expireOverdue();
@@ -173,8 +173,8 @@ class OrderSagaTest extends TestCase
     public function testAFailedOrderIsNotCompletedByALateShipment(): void
     {
         $id = $this->createOrder();
-        $this->receive(EventType::PRODUCTS_RESERVATION_FAILED, $id, ['reason' => 'none left']);
-        $this->receive(EventType::PRODUCTS_RESERVATION_SHIPPED, $id);
+        $this->receive(EventType::RESERVATION_FAILED, $id, ['reason' => 'none left']);
+        $this->receive(EventType::RESERVATION_SHIPPED, $id);
 
         $this->assertNotContains(EventType::ORDER_COMPLETED, $this->emitted());
     }
@@ -185,9 +185,9 @@ class OrderSagaTest extends TestCase
         $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'card']);
         $this->getJson("/orders/{$id}")->assertJsonPath('status', 'PAID');
 
-        $event = $this->receive(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']);
+        $event = $this->receive(EventType::RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']);
         $this->receive($event->eventType, $id, event: $event); // redelivery
-        $this->receive(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']); // duplicate failure
+        $this->receive(EventType::RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']); // duplicate failure
 
         $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
         $this->assertSame(
@@ -199,7 +199,7 @@ class OrderSagaTest extends TestCase
     public function testUnavailableProductsArrivingBeforeThePaymentEventStillFailTheOrder(): void
     {
         $id = $this->pending();
-        $this->receive(EventType::PRODUCTS_RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']);
+        $this->receive(EventType::RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']);
         $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'card']);
 
         $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');

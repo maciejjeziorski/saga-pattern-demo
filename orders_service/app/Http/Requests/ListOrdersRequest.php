@@ -13,7 +13,7 @@ class ListOrdersRequest extends FormRequest
 
     public const DEFAULT_PAGE_SIZE = 20;
 
-    /** The customer email of every order the load test creates (web_ui/load_test.py). */
+    /** The customer email of every order the load test creates (web_service/load_test.py). */
     public const LOAD_TEST_EMAIL = 'load@example.com';
 
     public function authorize(): bool
