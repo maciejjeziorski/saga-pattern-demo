@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+### chore: Describe the OrderPaid event in the README
+
+- Update the saga flowchart so that shipping follows OrderPaid
+- Add OrderPaid to the events table and remove the warehouse from PaymentAccepted consumers
+- Explain why products ship only after OrderPaid
+
 ### chore(web): Show OrderPaid in the introduction diagrams
 
 - Add OrderPaid to the events sent by the orders service

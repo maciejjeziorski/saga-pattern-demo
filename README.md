@@ -102,10 +102,10 @@ flowchart TD
     PR -.->|stays PENDING, retry| PAY
     PAY -->|accepted| PA[PaymentAccepted]
 
-    PA --> PAID["orders: PAID"]
-    PA --> SHIP{"warehouse:<br/>still available?"}
+    PA --> PAID["orders: PAID<br/>OrderPaid"]
+    PAID --> SHIP{"warehouse:<br/>still available?"}
     SHIP -->|yes| SH[ReservationShipped]
-    PAID & SH --> DONE["orders: OrderCompleted"]
+    SH --> DONE["orders: OrderCompleted"]
     SHIP -->|no, about 5%| UN[ReservationUnavailable]
     UN --> OF
 
@@ -121,8 +121,9 @@ flowchart TD
 | Products shipped | None: point of no return |
 
 - Order statuses: `CREATED`, `PENDING`, `PAID`, `FAILED` (see `failure_reason`).
-- `OrderCompleted` is sent once an order is both paid and shipped, in either order of arrival; the status stays `PAID`.
-- A late reply never revives a failed order. A shipped order is not timed out.
+- Products ship only after `OrderPaid`, not on `PaymentAccepted`: the orders service alone decides between payment and timeout, so a timed-out order is refunded and never shipped.
+- `OrderCompleted` is sent once the paid order has shipped; the status stays `PAID`.
+- A late reply never revives a failed order.
 
 ## Events
 
@@ -133,6 +134,7 @@ JSON envelope: `event_id`, `event_type`, `version`, `order_id`, `timestamp`, `pr
 | `OrderCreated` | orders | warehouse, payments | `customer_name`, `customer_email`, `products`, `delivery_price`, `total_price` |
 | `OrderPending` | orders | payments | `payment_id` |
 | `OrderFailed` | orders | warehouse, payments | `reason` |
+| `OrderPaid` | orders | warehouse | none |
 | `OrderCompleted` | orders | warehouse, payments (logged) | none |
 | `ReservationConfirmed` | warehouse | orders | `products` |
 | `ReservationFailed` | warehouse | orders | `reason` |
@@ -142,7 +144,7 @@ JSON envelope: `event_id`, `event_type`, `version`, `order_id`, `timestamp`, `pr
 | `PaymentCreated` | payments | orders | `payment_id`, `amount`, `payment_url` |
 | `PaymentFailed` | payments | orders | `reason` |
 | `PaymentCanceled` | payments | orders (logged) | `payment_id` |
-| `PaymentAccepted` | payments | orders, warehouse | `payment_id`, `amount`, `payment_method`, `attempted_at` |
+| `PaymentAccepted` | payments | orders | `payment_id`, `amount`, `payment_method`, `attempted_at` |
 | `PaymentRejected` | payments | orders | as `PaymentAccepted`, plus `failure_reason` |
 | `PaymentRefunded` | payments | orders (logged) | `payment_id`, `amount`, `reason` |
 
