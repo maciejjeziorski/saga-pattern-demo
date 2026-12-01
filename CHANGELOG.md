@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-01
+
+### fix(orders): Announce OrderPaid before products are shipped
+
+- Emit OrderPaid when an order becomes PAID
+- Time out orders regardless of a shipment and accept shipments only for paid orders
+- Route OrderPaid instead of PaymentAccepted to the warehouse in the shared messaging code
+- List OrderPaid on the service home page
+- Update the tests
+
 ## 2026-11-28
 
 ### chore: Condense the README

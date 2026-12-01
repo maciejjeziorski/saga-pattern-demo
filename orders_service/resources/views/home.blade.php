@@ -65,7 +65,7 @@
             <h2>Events</h2>
             <dl>
                 <dt>Listens</dt><dd>ReservationConfirmed · ReservationFailed · ReservationCanceled · ReservationShipped · ReservationUnavailable · PaymentCreated · PaymentFailed · PaymentCanceled · PaymentAccepted · PaymentRejected · PaymentRefunded</dd>
-                <dt>Emits</dt><dd>OrderCreated · OrderPending · OrderFailed · OrderCompleted</dd>
+                <dt>Emits</dt><dd>OrderCreated · OrderPending · OrderFailed · OrderPaid · OrderCompleted</dd>
             </dl>
         </section>
     </main>

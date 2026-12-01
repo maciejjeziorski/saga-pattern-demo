@@ -131,43 +131,39 @@ class OrderSagaTest extends TestCase
         return $id;
     }
 
-    public static function completionOrders(): array
-    {
-        return [
-            'payment first' => [[EventType::PAYMENT_ACCEPTED, EventType::RESERVATION_SHIPPED]],
-            'shipment first' => [[EventType::RESERVATION_SHIPPED, EventType::PAYMENT_ACCEPTED]],
-        ];
-    }
-
-    #[DataProvider('completionOrders')]
-    public function testAPaidAndShippedOrderIsCompletedOnce(array $types): void
+    public function testAPaidAndShippedOrderIsCompletedOnce(): void
     {
         $id = $this->pending();
 
-        $this->receive($types[0], $id, ['payment_method' => 'card']);
+        $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'card']);
         $this->assertNotContains(EventType::ORDER_COMPLETED, $this->emitted());
 
-        $second = $this->receive($types[1], $id, ['payment_method' => 'card']);
-        $this->receive($types[1], $id, event: $second); // redelivery
+        $shipped = $this->receive(EventType::RESERVATION_SHIPPED, $id);
+        $this->receive($shipped->eventType, $id, event: $shipped); // redelivery
         $this->receive(EventType::RESERVATION_SHIPPED, $id); // duplicate shipment
 
         $this->getJson("/orders/{$id}")->assertJsonPath('status', 'PAID');
         $this->assertSame(
-            [EventType::ORDER_CREATED, EventType::ORDER_PENDING, EventType::ORDER_COMPLETED],
+            [EventType::ORDER_CREATED, EventType::ORDER_PENDING, EventType::ORDER_PAID, EventType::ORDER_COMPLETED],
             $this->emitted(),
         );
     }
 
-    public function testAShippedOrderIsNotCancelledWhileThePaymentEventIsOnItsWay(): void
+    /** The warehouse ships on OrderPaid, so an order that timed out first must never announce it. */
+    public function testAPaymentArrivingAfterTheTimeoutDoesNotReleaseTheShipment(): void
     {
         config(['saga.payment_timeout' => 60]);
         $id = $this->pending();
-        $this->receive(EventType::RESERVATION_SHIPPED, $id);
 
         $this->travel(61)->seconds();
         app(SagaEventHandler::class)->expireOverdue();
+        $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'card']);
 
-        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'PENDING');
+        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
+        $this->assertSame(
+            [EventType::ORDER_CREATED, EventType::ORDER_PENDING, EventType::ORDER_FAILED],
+            $this->emitted(),
+        );
     }
 
     public function testAFailedOrderIsNotCompletedByALateShipment(): void
@@ -191,19 +187,9 @@ class OrderSagaTest extends TestCase
 
         $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
         $this->assertSame(
-            [EventType::ORDER_CREATED, EventType::ORDER_PENDING, EventType::ORDER_FAILED],
+            [EventType::ORDER_CREATED, EventType::ORDER_PENDING, EventType::ORDER_PAID, EventType::ORDER_FAILED],
             $this->emitted(),
         );
-    }
-
-    public function testUnavailableProductsArrivingBeforeThePaymentEventStillFailTheOrder(): void
-    {
-        $id = $this->pending();
-        $this->receive(EventType::RESERVATION_UNAVAILABLE, $id, ['reason' => 'broken']);
-        $this->receive(EventType::PAYMENT_ACCEPTED, $id, ['payment_method' => 'card']);
-
-        $this->getJson("/orders/{$id}")->assertJsonPath('status', 'FAILED');
-        $this->assertSame(1, array_count_values($this->emitted())[EventType::ORDER_FAILED]);
     }
 
     public function testAnOrderNotConfirmedInTimeIsCancelled(): void

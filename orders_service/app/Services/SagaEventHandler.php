@@ -67,8 +67,6 @@ final class SagaEventHandler implements EventHandler
         foreach ($limits as [$status, $column, $seconds, $reason]) {
             $ids = Order::where('status', $status)
                 ->where($column, '<=', now()->subSeconds($seconds))
-                // Shipped products were paid for: only the news of the payment is still on its way.
-                ->whereNull('shipped_at')
                 ->limit(100)
                 ->pluck('id');
 
@@ -77,7 +75,7 @@ final class SagaEventHandler implements EventHandler
                     // The order may have moved on since it was selected.
                     $order = Order::lockForUpdate()->find($id);
 
-                    if ($order !== null && $order->status === $status && $order->shipped_at === null) {
+                    if ($order !== null && $order->status === $status) {
                         $this->markFailed($order, $reason);
                     }
                 });
@@ -148,7 +146,7 @@ final class SagaEventHandler implements EventHandler
         $this->markFailed($order, $event->eventType . ': ' . ($event->data['reason'] ?? 'unknown'));
     }
 
-    /** The goods are gone after the order was paid, or is about to be: cancel it, which also refunds the payment. */
+    /** The goods are gone after the order was paid: cancel it, which also refunds the payment. */
     private function productsUnavailable(Order $order, EventEnvelope $event): void
     {
         if ($order->status === OrderStatus::Failed) {
@@ -189,15 +187,16 @@ final class SagaEventHandler implements EventHandler
         $order->save();
         Log::info('Order is now PAID', ['order_id' => $order->id]);
 
-        // The news of the shipment can arrive before that of the payment.
-        if ($newlyPaid && $order->shipped_at !== null) {
-            $this->complete($order);
+        // The row lock makes payment and timeout exclusive, so nothing ships for a timed-out order.
+        if ($newlyPaid) {
+            $this->emit(EventType::ORDER_PAID, $order, []);
         }
     }
 
     private function productsShipped(Order $order, EventEnvelope $event): void
     {
-        if ($order->status === OrderStatus::Failed || $order->shipped_at !== null) {
+        // Products ship only after OrderPaid: an order that is not PAID here has failed since.
+        if ($order->status !== OrderStatus::Paid || $order->shipped_at !== null) {
             $this->ignore($order, $event);
 
             return;
@@ -205,10 +204,7 @@ final class SagaEventHandler implements EventHandler
 
         $order->shipped_at = now();
         $order->save();
-
-        if ($order->status === OrderStatus::Paid) {
-            $this->complete($order);
-        }
+        $this->complete($order);
     }
 
     /** The one place where an order is completed: paid and shipped, nothing can undo it. */
