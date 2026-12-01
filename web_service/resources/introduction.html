@@ -74,10 +74,10 @@ flowchart TB
     W["warehouse service"]
     P["payments service"]
     MQ{{"RabbitMQ<br/>message broker"}}
-    O -->|"OrderCreated<br/>OrderPending<br/>OrderFailed<br/>OrderCompleted"| MQ
+    O -->|"OrderCreated<br/>OrderPending<br/>OrderFailed<br/>OrderPaid<br/>OrderCompleted"| MQ
     MQ -->|"ReservationConfirmed<br/>ReservationFailed<br/>ReservationCanceled<br/>ReservationShipped<br/>ReservationUnavailable<br/>PaymentCreated<br/>PaymentFailed<br/>PaymentCanceled<br/>PaymentAccepted<br/>PaymentRejected<br/>PaymentRefunded"| O
     W -->|"ReservationConfirmed<br/>ReservationFailed<br/>ReservationCanceled<br/>ReservationShipped<br/>ReservationUnavailable"| MQ
-    MQ -->|"OrderCreated<br/>OrderFailed<br/>OrderCompleted<br/>PaymentAccepted"| W
+    MQ -->|"OrderCreated<br/>OrderFailed<br/>OrderPaid<br/>OrderCompleted"| W
     P -->|"PaymentCreated<br/>PaymentFailed<br/>PaymentCanceled<br/>PaymentAccepted<br/>PaymentRejected<br/>PaymentRefunded"| MQ
     MQ -->|"OrderCreated<br/>OrderPending<br/>OrderFailed<br/>OrderCompleted"| P
     ODB[("MySQL")] --- O
@@ -118,7 +118,7 @@ sequenceDiagram
     C->>P: Pay
     P--)O: PaymentAccepted
     Note over O: PAID
-    P--)W: PaymentAccepted
+    O--)W: OrderPaid
     alt Products can be shipped
         W--)O: ReservationShipped
         Note over O: Paid and shipped: completed

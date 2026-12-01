@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+### chore(web): Show OrderPaid in the introduction diagrams
+
+- Add OrderPaid to the events sent by the orders service
+- Replace PaymentAccepted with OrderPaid among the events received by the warehouse
+
 ### fix(warehouse): Ship products on OrderPaid instead of PaymentAccepted
 
 - Ship the reservation when OrderPaid arrives
