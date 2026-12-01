@@ -107,11 +107,11 @@ final class SagaEventHandlerTest extends KernelTestCase
         self::assertSame([], $this->emitted());
     }
 
-    public function testPaymentAcceptedShipsTheReservationOnce(): void
+    public function testOrderPaidShipsTheReservationOnce(): void
     {
         $this->orderCreated([['product' => 'test-widget', 'count' => 2]]);
-        $this->receive(EventType::PAYMENT_ACCEPTED);
-        $this->receive(EventType::PAYMENT_ACCEPTED);
+        $this->receive(EventType::ORDER_PAID);
+        $this->receive(EventType::ORDER_PAID);
 
         self::assertSame([8, 0], $this->stock('test-widget'));
         self::assertSame('SHIPPED', $this->reservationStatus());
@@ -125,7 +125,7 @@ final class SagaEventHandlerTest extends KernelTestCase
     {
         $this->orderCreated([['product' => 'test-widget', 'count' => 2]]);
         $this->handler(unavailableRate: 100)->handle(
-            EventEnvelope::create(EventType::PAYMENT_ACCEPTED, self::ORDER, 'test'),
+            EventEnvelope::create(EventType::ORDER_PAID, self::ORDER, 'test'),
         );
 
         // Lost goods leave the stock; they are neither available nor reserved.
@@ -144,17 +144,17 @@ final class SagaEventHandlerTest extends KernelTestCase
 
     public function testAnEventThatCannotBeHandledYetCanBeRetried(): void
     {
-        $payment = EventEnvelope::create(EventType::PAYMENT_ACCEPTED, self::ORDER, 'test');
+        $paid = EventEnvelope::create(EventType::ORDER_PAID, self::ORDER, 'test');
 
         try {
-            $this->handler()->handle($payment);
+            $this->handler()->handle($paid);
             self::fail('Shipping without a reservation must throw.');
         } catch (RuntimeException) {
         }
 
         // The event was not recorded as processed, so the retry takes effect.
         $this->orderCreated([['product' => 'test-widget', 'count' => 2]]);
-        $this->handler()->handle($payment);
+        $this->handler()->handle($paid);
 
         self::assertSame('SHIPPED', $this->reservationStatus());
     }

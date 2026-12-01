@@ -11,6 +11,9 @@ final class EventType
 
     public const ORDER_FAILED = 'OrderFailed';
 
+    /** The payment reached the order before it timed out: the products may be shipped. */
+    public const ORDER_PAID = 'OrderPaid';
+
     /** The order was paid and its products shipped: the saga ended successfully. */
     public const ORDER_COMPLETED = 'OrderCompleted';
 

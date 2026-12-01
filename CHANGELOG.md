@@ -2,6 +2,13 @@
 
 ## 2026-12-01
 
+### fix(warehouse): Ship products on OrderPaid instead of PaymentAccepted
+
+- Ship the reservation when OrderPaid arrives
+- Subscribe to OrderPaid instead of PaymentAccepted
+- List OrderPaid on the service home page
+- Update the tests
+
 ### chore(payments): Add OrderPaid to the shared messaging code
 
 - Add the OrderPaid event name
