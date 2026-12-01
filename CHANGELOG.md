@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+### chore(payments): Add OrderPaid to the shared messaging code
+
+- Add the OrderPaid event name
+- Route OrderPaid instead of PaymentAccepted to the warehouse
+
 ### fix(orders): Announce OrderPaid before products are shipped
 
 - Emit OrderPaid when an order becomes PAID

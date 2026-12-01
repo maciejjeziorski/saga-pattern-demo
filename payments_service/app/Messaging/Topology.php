@@ -38,7 +38,7 @@ final class Topology
             EventType::ORDER_CREATED,
             EventType::ORDER_FAILED,
             EventType::ORDER_COMPLETED,
-            EventType::PAYMENT_ACCEPTED,
+            EventType::ORDER_PAID,
         ],
         'payments_service' => [
             EventType::ORDER_CREATED,
