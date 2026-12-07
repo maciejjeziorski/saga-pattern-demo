@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-07
+
+### chore: Expand the agent instructions in CLAUDE.md
+
+- Add the project overview and the commands for starting, testing and checking
+- Add architecture rules and the steps for changing an event
+- Add a definition of done, safety rules and a working style
+- Restructure the commit policies in the same style
+
 ## 2026-12-01
 
 ### chore: Describe the OrderPaid event in the README
